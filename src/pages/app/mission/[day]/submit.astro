@@ -10,7 +10,7 @@ import { db, missions, modelFiles } from '../../../../db';
 import { formatDuration, HackatimeError, projectOptions, type ProjectOption } from '../../../../lib/hackatime';
 import { MAX_MODEL_FILES, MODEL_EXTENSIONS, SOURCE_EXTENSIONS } from '../../../../lib/modelFiles';
 import { acceptingSubmissions, hasExtraGrace, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE, windowState } from '../../../../lib/schedule';
-import { canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, undoSubmission } from '../../../../lib/submissions';
+import { canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, undoSubmission, usedProjects } from '../../../../lib/submissions';
 import { addressShared } from '../../../../lib/hca';
 import { guideSections } from '../../../../lib/missions';
 
@@ -82,8 +82,11 @@ const nestGuideHref = (() => {
   return `/app/mission/${day}/${part ? `#${part.id}` : ''}`;
 })();
 let projects: ProjectOption[] = [];
+// projects already sent with another day's mission: shown, but can't be picked
+let used = new Map<string, number>();
 let hackatimeError: string | null = null;   // for the picker's Refresh button
 if (!blocked) {
+  used = await usedProjects(user.id, mission.day);
   try {
     const now = new Date();
     // only projects with time since tracking started
@@ -127,8 +130,10 @@ const fill = {
 };
 
 // the picker: what you picked first, then most recently worked on
-projects.sort((a, b) => Number(fill.projects.includes(b.name)) - Number(fill.projects.includes(a.name)));
-const pickedSeconds = projects.filter((p) => fill.projects.includes(p.name)).reduce((t, p) => t + p.seconds, 0);
+// a project sent with another day can't be picked again
+const picked = (p: ProjectOption) => fill.projects.includes(p.name) && !used.has(p.name);
+projects.sort((a, b) => Number(picked(b)) - Number(picked(a)) || Number(used.has(a.name)) - Number(used.has(b.name)));
+const pickedSeconds = projects.filter(picked).reduce((t, p) => t + p.seconds, 0);
 /** "just now", "5m ago", "3h ago", "4d ago", "2mo ago" */
 function ago(iso: string | null): string {
   if (!iso) return 'never';
@@ -445,12 +450,14 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                   <ul class="picker-list">
                     {projects.map((p) => (
                       <li>
-                        <label class="picker-row">
-                          <input type="checkbox" name="hackatimeProjects" value={p.name} checked={fill.projects.includes(p.name)} data-seconds={p.seconds}>
+                        <label class:list={['picker-row', { 'is-used': used.has(p.name) }]}>
+                          <input type="checkbox" name="hackatimeProjects" value={p.name} checked={picked(p)} disabled={used.has(p.name)} data-seconds={p.seconds}>
                           <span class="picker-name" title={p.name}>{p.name}</span>
-                          {p.seconds
-                            ? <span class="picker-time is-today">{formatDuration(p.seconds)} today</span>
-                            : <span class="picker-time">{ago(p.lastActive)}</span>}
+                          {used.has(p.name)
+                            ? <span class="picker-time">sent with day {used.get(p.name)}</span>
+                            : p.seconds
+                              ? <span class="picker-time is-today">{formatDuration(p.seconds)} today</span>
+                              : <span class="picker-time">{ago(p.lastActive)}</span>}
                         </label>
                       </li>
                     ))}
@@ -719,7 +726,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         const search = slot.querySelector<HTMLInputElement>('[data-picker-search]')?.value ?? '';
         const scroll = slot.querySelector('.picker-list')?.scrollTop ?? 0;
         if (oldBoxes.length) {
-          fresh.querySelectorAll<HTMLInputElement>('input[name="hackatimeProjects"]').forEach((b) => { b.checked = ticked.has(b.value); });
+          fresh.querySelectorAll<HTMLInputElement>('input[name="hackatimeProjects"]').forEach((b) => { b.checked = !b.disabled && ticked.has(b.value); });
         }
         slot.replaceChildren(...[...fresh.childNodes].map((n) => document.importNode(n, true)));
         setUpPicker(form);
@@ -770,7 +777,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         const checked = new Set(saved.checked);
         for (const el of fields()) {
           if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
-            el.checked = checked.has(`${el.name}=${el.value}`);
+            el.checked = !el.disabled && checked.has(`${el.name}=${el.value}`);
           } else if (el.name in saved.values) {
             el.value = saved.values[el.name];
           } else continue;

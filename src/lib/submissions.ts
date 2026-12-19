@@ -1,6 +1,6 @@
 // Submitting a day's mission: checks everything, saves it, sends it to Ari.
 import { HACKATIME_MIN_MINUTES } from 'astro:env/server';
-import { and, count, eq, inArray, isNull, notInArray } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
 import { db, modelFiles, submissionDrafts, submissions, timeWaivers, users, type Mission, type Submission, type TimeWaiver, type User } from '../db';
 import { sendToAri, withdrawFromAri } from './ari';
 import { addressShared } from './hca';
@@ -31,6 +31,19 @@ export async function findSubmission(userId: string, day: number): Promise<Submi
     .where(and(eq(submissions.userId, userId), eq(submissions.day, day)))
     .limit(1);
   return row ?? null;
+}
+
+/** The Hackatime projects this person has already sent with another day's
+ *  mission (any status: only "Undo ship" frees them, by deleting it), each
+ *  with the day it went with. A project counts for one mission only. */
+export async function usedProjects(userId: string, day: number): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ day: submissions.day, projects: submissions.hackatimeProjects })
+    .from(submissions)
+    .where(and(eq(submissions.userId, userId), ne(submissions.day, day)));
+  const used = new Map<string, number>();
+  for (const row of rows) for (const p of row.projects) if (!used.has(p)) used.set(p, row.day);
+  return used;
 }
 
 /** An admin's waiver for this person on this day, if there is one: of the
@@ -367,6 +380,12 @@ export async function submitMission(
   // (with a waiver and nothing picked, there's nothing to check)
   let seconds = 0;
   if (projects.length) {
+    // each project goes with one mission only
+    const used = await usedProjects(user.id, mission.day);
+    const reused = projects.find((p) => used.has(p));
+    if (reused) {
+      return { ok: false, error: `You already sent "${reused}" with day ${used.get(reused)}: pick a project you started for today's mission.` };
+    }
     try {
       const known = new Set(await listProjects(user.slackId!));
       if (projects.some((p) => !known.has(p))) return { ok: false, error: "One of those isn't one of your Hackatime projects." };
