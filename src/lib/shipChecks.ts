@@ -27,9 +27,10 @@ export const blocking = (checks: ShipCheck[]) => checks.find((c) => c.status ===
 const UNREACHABLE = 'github_unreachable';
 
 // PCB projects, from any tool: KiCad, EasyEDA (Pro; Standard's exported
-// source is a .json), Altium, Eagle / Fusion Electronics, Fritzing
+// source is a .json named SCH_..., Schematic_... or PCB_...), Altium,
+// Eagle / Fusion Electronics, Fritzing
 const PCB_SOURCE =
-  /\.(?:kicad_pro|kicad_sch|kicad_pcb|epro2?|eprj2?|epru|pcbdoc|schdoc|prjpcb|brd|sch|fzz|lch)$|easyeda[^/]*\.json$/i;
+  /\.(?:kicad_pro|kicad_sch|kicad_pcb|epro2?|eprj2?|epru|pcbdoc|schdoc|prjpcb|brd|sch|fzz|lch)$|easyeda[^/]*\.json$|(?:^|\/)(?:sch|schematic|pcb)_[^/]*\.json$/i;
 const GERBERS = /gerber|\.(?:gbr|gtl|gbl|gto|gbo|gts|gbs|gko|gm1|drl|xln)$/i;
 const BOM = /(?:^|\/)[^/]*bom[^/]*\.csv$/i;
 const README = /^readme(?:\.(?:md|markdown|txt))?$/i;
@@ -189,7 +190,7 @@ export async function hardwareChecks(owner: string, repo: string): Promise<ShipC
       'pcb_source',
       'PCB source files',
       paths.some((p) => PCB_SOURCE.test(p)),
-      'Add your PCB project. KiCad: the .kicad_pro, .kicad_sch and .kicad_pcb files. EasyEDA: File → Export → EasyEDA Source. Altium, Eagle and Fritzing files work too.',
+      'Add your PCB project. KiCad: the .kicad_pro, .kicad_sch and .kicad_pcb files. EasyEDA (Pro or Standard): File → Export → EasyEDA Source, keeping the name it gives. Altium, Eagle and Fritzing files work too.',
     ),
     // KiCad only: the template is a KiCad project
     ...(kicad.length
