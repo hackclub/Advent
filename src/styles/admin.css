@@ -312,19 +312,144 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .prize-tier-card:not([open]) > summary h2::before { rotate: -90deg; }
 .prize-tier-card:not([open]) > summary { padding-bottom: 4px; }
 
-/* ---------- a mission with two versions (its "Two versions" box ticked) ----------
-   The Beginner and Expert boxes, each with its pick-page card, overview and
-   guide. Unticked: no boxes, no cards, no Expert version, just the fields. */
-.version-box { display: grid; gap: 14px; }
-.version-box h3 { margin: 8px 0 0; }
-.version-card { display: grid; gap: 10px; margin: 0; padding: 12px 14px 14px; border: 1px dashed #d9c2a5; border-radius: 10px; }
-.version-card legend { padding: 0 6px; font-weight: 700; }
-form:not(:has(input[name="twoVersions"]:checked)) :is(.version-title, .version-card, .version-only, .version-expert) { display: none; }
-form:has(input[name="twoVersions"]:checked) .version-box {
-  padding: 16px 18px 20px;
-  border: 2px solid #ecdcc8;
-  border-radius: 12px;
-  background: #fffaf3;
+/* ---------- one mission (/admin/missions/N): the editor, with a live preview on the right ---------- */
+.admin main.wide { max-width: none; }
+.editor-split {
+  display: grid;
+  grid-template-columns: minmax(400px, 1fr) minmax(0, 1.5fr);   /* the preview gets the bigger share */
+  gap: 22px;
+  align-items: start;
 }
-form:has(input[name="twoVersions"]:checked) .version-expert { border-color: #b7cba9; background: #f7faf3; }   /* the expert box: a green tint */
-.version-title { margin: 0; }
+/* previewing a phone: the preview only needs a phone's width (390 + its
+   border), so the editor takes the rest, up to 880 wide (wider makes the
+   lines too long to read); any space left over goes round the phone */
+@media (min-width: 1101px) {
+  .editor-split:has(.preview-stage[data-device="phone"]) {
+    grid-template-columns: minmax(400px, 880px) minmax(392px, 1fr);
+  }
+}
+.editor-col { display: grid; gap: 16px; min-width: 0; }
+.editor-col > .notice { margin: 0; }
+.mission-form { display: grid; gap: 16px; min-width: 0; }
+.editor-section { display: grid; gap: 14px; scroll-margin-top: 64px; min-width: 0; }
+/* every box shrinks to the editor's width (text boxes have a built-in
+   minimum width: two side by side made the editor wider than its column,
+   so it slid under the preview) */
+.editor-col :is(label, .field, fieldset) { min-width: 0; }
+.editor-col :is(input[type="text"], input[type="date"], textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
+.editor-col .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.editor-section > h2 { margin: 0; font-size: 22px; }
+.editor-section > p.muted { margin: 0; }
+
+/* the parts of the editor, along the top (stays in view) */
+.editor-jump {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin: -6px 0 0; padding: 8px 0;
+  background: var(--cream);
+}
+.editor-jump a {
+  padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+  font-size: 14px; font-weight: 700; color: var(--soft); text-decoration: none;
+}
+.editor-jump a:hover { background: var(--paper); color: var(--red-dark); }
+
+/* what people send: one of four */
+.kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.kinds legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
+.admin label.kind {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff;
+  font-weight: 400; cursor: pointer;
+}
+.admin label.kind input { margin-top: 3px; accent-color: var(--red); }
+.kind > span { display: grid; gap: 2px; }
+.kind .muted { font-size: 13px; line-height: 1.35; }
+.kind:hover { border-color: #d7b896; }
+.kind:has(input:checked) { border-color: var(--red); box-shadow: 0 0 0 2px #f3c9c4; background: #fff8f6; }
+
+.toggles { display: grid; gap: 8px; }
+.admin label.toggle { display: flex; align-items: flex-start; gap: 10px; font-weight: 400; cursor: pointer; }
+.admin label.toggle input { margin-top: 4px; accent-color: var(--red); }
+.toggle .muted { display: block; font-size: 13px; }
+
+/* a version's pick-page card, overview and guide */
+.editor-section fieldset.sub { display: grid; gap: 12px; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.editor-section fieldset.sub legend { padding: 0 6px; font-weight: 700; color: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+.editor-section fieldset.sub[data-preview="pick"] { border-style: dashed; border-color: #d9c2a5; }
+.version#expert { border-color: #b7cba9; background: #f7faf3; }   /* the expert version: a green tint */
+.field { display: grid; gap: 4px; }
+.field > label:first-child { font-weight: 700; }
+.image-field { display: flex; gap: 8px; }
+.image-field input[type="text"] { flex: 1; min-width: 0; }
+.admin label.upload-button { display: inline-flex; align-items: center; flex: 0 0 auto; font-weight: 700; cursor: pointer; }
+.upload-button input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.upload-button:focus-within { outline: 2px solid #e8a39e; }
+.field > [aria-live]:empty { display: none; }
+.guide-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.guide-tools .md-help { flex: 1; min-width: 200px; font-size: 14px; }
+.guide-tools .md-help summary { cursor: pointer; color: var(--soft); font-weight: 700; padding: 4px 0; }
+.guide-tools .md-help p { margin: 6px 0 0; line-height: 1.5; }
+.guide-tools [aria-live] { flex-basis: 100%; }
+.admin textarea.guide-input { min-height: 520px; resize: vertical; line-height: 1.5; tab-size: 2; }
+
+/* Save, always in view at the bottom of the editor */
+.save-bar {
+  position: sticky; bottom: 0; z-index: 3;
+  display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap;
+  padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--paper); box-shadow: 0 -6px 18px rgb(59 42 32 / 0.08);
+}
+.save-bar .published { flex: 1; min-width: 220px; }
+.save-bar button { padding-inline: 22px; }
+.save-state { font-size: 14px; color: var(--muted); }
+.save-bar .if-dirty, .save-bar.dirty .if-clean { display: none; }
+.save-bar.dirty .if-dirty { display: inline; color: var(--amber); font-weight: 700; }
+
+/* the preview: sticks beside the editor, as tall as the window */
+.preview-pane {
+  position: sticky; top: 16px;
+  display: grid; grid-template-rows: auto 1fr auto; gap: 8px;
+  height: calc(100vh - 32px); min-height: 480px; min-width: 0;
+}
+.preview-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.preview-tabs, .preview-devices { display: flex; padding: 3px; gap: 2px; border-radius: 999px; background: #f1e2cf; }
+.admin .preview-tabs button, .admin .preview-devices button {
+  padding: 5px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--soft); font-size: 14px;
+}
+.admin .preview-tabs button:hover, .admin .preview-devices button:hover { background: rgb(255 255 255 / 0.6); }
+.admin .preview-tabs button[aria-selected="true"], .admin .preview-devices button[aria-pressed="true"] {
+  background: #fff; color: var(--red-dark); box-shadow: 0 1px 2px rgb(59 42 32 / 0.15);
+}
+.preview-devices { margin-left: auto; }
+.preview-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+.preview-state .dot { width: 8px; height: 8px; border-radius: 50%; background: #6aad4f; box-shadow: 0 0 0 3px #e2f0da; }
+.preview-state.loading .dot { background: var(--amber); box-shadow: 0 0 0 3px #fdf0d6; animation: preview-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes preview-pulse { to { opacity: 0.35; } }
+.preview-stage {
+  position: relative; overflow: hidden; min-height: 0;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: #e9dccb;
+  box-shadow: 0 8px 24px rgb(59 42 32 / 0.1);
+}
+.preview-stage iframe {
+  position: absolute; top: 0; left: var(--frame-x, 0);
+  width: var(--frame-w, 100%); height: var(--frame-h, 100%);
+  transform: scale(var(--frame-scale, 1)); transform-origin: 0 0;
+  border: 0; background: #fff; visibility: hidden;
+}
+.preview-stage iframe.shown { visibility: visible; }
+.preview-stage[data-device="phone"] iframe { box-shadow: 0 0 0 1px var(--line-strong); }
+.preview-foot { margin: 0; font-size: 13px; }
+
+/* with "Two versions" ticked or not: what's only for one or the other */
+body.admin:not(:has(input[name="twoVersions"]:checked)) .if-two,
+body.admin:has(input[name="twoVersions"]:checked) .if-one { display: none !important; }
+
+@media (max-width: 1100px) {
+  .editor-split { grid-template-columns: 1fr; }
+  .preview-pane { position: static; height: 80vh; }
+  .editor-jump { position: static; }
+}
+@media (max-width: 600px) {
+  .kinds { grid-template-columns: 1fr; }
+}

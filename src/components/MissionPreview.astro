@@ -1,0 +1,40 @@
+---
+// On a mission page shown as the live preview beside the editor at
+// /admin/missions/N: links stay inside the preview. Moving around the
+// guide works as usual; a link to the other version (or a pick-page card)
+// asks the editor to switch the preview to it; links out to other sites
+// open in a new tab; anything else (Back to Calendar, Submit) does nothing.
+// It's also laid out for the preview: full size (the page normally shrinks
+// to fit the window), without the music player and you in the corner, so
+// the editor can show the mission itself as big as it can.
+---
+<script is:inline>
+  document.body.classList.add('mission-preview');
+  window.addEventListener('click', (event) => {
+    const link = event.target.closest && event.target.closest('a[href]');
+    if (!link) return;
+    const href = link.getAttribute('href');
+    if (link.target === '_blank' || href.startsWith('#') || link.matches('[data-go], [data-part]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const guide = href.match(/[?&]guide=(beginner|expert)/);
+    if (guide) parent.postMessage({ missionPreview: 'guide', guide: guide[1] }, location.origin);
+  }, true);
+</script>
+
+<style is:global>
+  /* the page at full size (--base is 1px on a big screen): the navigation
+     and the guide side by side, nothing on the right. The editor shows it
+     1120 wide (just above where the page folds into its narrow layout),
+     shrunk to fit its preview: the guide keeps its real width, and the
+     navigation gets what's left (long names end in ".." a little sooner) */
+  body.platform-mission.mission-preview { --base: 1px; --corner-base: 1px; }
+  .mission-preview .dash-right,
+  .mission-preview .corner-toggle { display: none !important; }
+  @media (min-width: 1101px) {
+    .mission-preview .dash {
+      grid-template-columns: minmax(0, 310px) 855px 24px;
+      justify-content: center;
+    }
+  }
+</style>

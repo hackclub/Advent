@@ -6,8 +6,9 @@
 // Missions with one guide skip this page.
 import { eq } from 'drizzle-orm';
 import Platform from '../../../../layouts/Platform.astro';
+import MissionPreview from '../../../../components/MissionPreview.astro';
 import { db, missions } from '../../../../db';
-import { renderGuide } from '../../../../lib/missions';
+import { previewMission, renderGuide } from '../../../../lib/missions';
 import { missionWindow, windowState } from '../../../../lib/schedule';
 import { findSubmission } from '../../../../lib/submissions';
 
@@ -17,6 +18,8 @@ const user = Astro.locals.user!;
 const day = Number(Astro.params.day);
 const [mission] = Number.isInteger(day) ? await db.select().from(missions).where(eq(missions.day, day)).limit(1) : [];
 if (!mission) return Astro.redirect('/app/');
+// an admin's unsaved changes, shown beside the editor (src/lib/missions.ts)
+const preview = await previewMission(Astro, mission);
 if (!mission.expertGuide.trim()) return Astro.redirect(`/app/mission/${day}/`);
 
 // the same rules as the mission page: hidden until it opens (admins can
@@ -35,6 +38,7 @@ const cards = (['beginner', 'expert'] as const).map((version) => ({
 }));
 ---
 <Platform title={`Day ${day}`} mission>
+  {preview && <MissionPreview />}
   {state === 'closed' && (
     <p class="closed-banner">
       <span>Submissions for Day {day} of Advent are closed! <a href="/app/" data-cover>Return to the calendar</a> to view today's mission.</span>

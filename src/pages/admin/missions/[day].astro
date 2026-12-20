@@ -1,12 +1,15 @@
 ---
 // Edit one mission: its date, everything on its overview, its guide
 // (Markdown) and whether it's live. Participants see it at /app/mission/N.
+// On the right, a live preview of that page with the unsaved changes (the
+// form is posted into a frame showing /app/mission/N?preview: see
+// previewMission in src/lib/missions.ts); it follows what you're editing.
 // At the bottom: waivers, letting someone send this mission without the
 // Hackatime/Lapse time check and/or after it closes (see src/lib/submissions.ts).
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import Admin from '../../../layouts/Admin.astro';
 import { db, missions, submissions, timeWaivers, users } from '../../../db';
-import { allMissions } from '../../../lib/missions';
+import { allMissions, missionFromForm } from '../../../lib/missions';
 
 export const prerender = false;
 
@@ -48,47 +51,11 @@ if (form && action === 'waive') {
 }
 
 if (form && action === 'save') {
-  const text = (name: string) => String(form.get(name) ?? '');
-  const date = text('date');
-  const title = text('title').trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) error = 'Pick a date.';
-  else if (!title) error = 'Give it a title.';
-  else if (form.get('cad') === 'on' && form.get('hardware') === 'on') error = 'A mission is CAD or hardware, not both.';
-  else if (form.get('slackBot') === 'on' && (form.get('cad') === 'on' || form.get('hardware') === 'on')) error = 'A Slack bot mission is neither CAD nor hardware.';
-  else if (form.get('twoVersions') === 'on' && !text('expertGuide').trim()) error = 'Two versions is ticked: write the expert guide (or untick it).';
+  const changes = missionFromForm(form);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(changes.date)) error = 'Pick a date.';
+  else if (!changes.title) error = 'Give it a title.';
+  else if (form.get('twoVersions') === 'on' && !changes.expertGuide.trim()) error = 'Two versions is ticked: write the expert guide (or untick it).';
   else {
-    const changes = {
-      date,
-      title,
-      description: text('description'),
-      imageUrl: text('imageUrl').trim(),
-      authorName: text('authorName').trim().replace(/^@/, ''),
-      authorSlackId: text('authorSlackId').trim(),
-      expertText: text('expertText'),
-      requirements: text('requirements'),
-      guide: text('guide'),
-      // a second, expert version of the guide (empty: just the one guide).
-      // Unticking "Two versions" removes it; the rest is kept for next time.
-      expertGuide: form.get('twoVersions') === 'on' ? text('expertGuide') : '',
-      beginnerImage: text('beginnerImage').trim(),
-      beginnerBlurb: text('beginnerBlurb'),
-      expertImage: text('expertImage').trim(),
-      expertBlurb: text('expertBlurb'),
-      expertDescription: text('expertDescription'),
-      expertImageUrl: text('expertImageUrl').trim(),
-      expertExpertText: text('expertExpertText'),
-      expertRequirements: text('expertRequirements'),
-      // a CAD mission: the submit form asks for a Printables link instead of a repo
-      cad: form.get('cad') === 'on',
-      // a hardware mission: a GitHub repo and screenshot, time from Lapse only
-      hardware: form.get('hardware') === 'on',
-      // a Slack bot mission: the playable link is their public Slack channel,
-      // and the pre-ship checks look at it and at the bot's extra features
-      slackBot: form.get('slackBot') === 'on',
-      // asks "What did you make your own?" (required)
-      askTwist: form.get('askTwist') === 'on',
-      published: form.get('published') === 'on',
-    };
     Object.assign(mission, changes);
     await db.update(missions).set(changes).where(eq(missions.day, day));
     saved = true;
@@ -112,217 +79,264 @@ const waivers = await db
 <Admin
   title={mission.title || `Day ${day}`}
   section="missions"
-  subtitle={`Day ${day}${mission.published ? '' : ' · draft'}`}
+  subtitle={`Day ${day} · ${mission.date}${mission.published ? '' : ' · draft'}`}
   back={{ href: '/admin/missions/', label: 'Missions' }}
+  wide
 >
   <Fragment slot="actions">
     <a class="button ghost" href={`/admin/submissions/?day=${day}`}>Submissions</a>
-    <a class="button ghost" href={`/app/mission/${day}/`}>Preview</a>
+    <a class="button ghost" href={`/app/mission/${day}/`} target="_blank" rel="noopener">Open saved version ↗</a>
   </Fragment>
-  {saved && <p class="notice">Saved.</p>}
-  {error && <p class="notice error">{error}</p>}
-  <form class="stack card" method="post">
-    <label>Date <span class="muted">(opens at midnight ET, for 24 hours)</span>
-      <input type="date" name="date" value={mission.date} required>
-    </label>
-    <label class="inline">
-      <input type="checkbox" name="cad" checked={mission.cad}>
-      CAD mission <span class="muted">(people send a Printables link instead of a GitHub repo and playable link)</span>
-    </label>
-    <label class="inline">
-      <input type="checkbox" name="hardware" checked={mission.hardware}>
-      Hardware mission <span class="muted">(people send a GitHub repo and screenshot, no playable link, and their time has to be recorded with Lapse)</span>
-    </label>
-    <label class="inline">
-      <input type="checkbox" name="slackBot" checked={mission.slackBot}>
-      Slack bot mission <span class="muted">(the playable link is their public Slack channel; pre-ship checks look at that channel, and opencode checks the bot does 2 things beyond its welcome message)</span>
-    </label>
-    <label class="inline">
-      <input type="checkbox" name="twoVersions" checked={mission.expertGuide.trim() !== ''}>
-      Two versions (beginner &amp; expert) <span class="muted">(people pick a guide first; each version gets its own card, overview and guide below)</span>
-    </label>
-    <label class="inline">
-      <input type="checkbox" name="askTwist" checked={mission.askTwist}>
-      Ask "What did you make your own?" <span class="muted">(required: for guided missions, where a copy of the tutorial isn't approved)</span>
-    </label>
 
-    <h2>Overview</h2>
-    <label>Title
-      <input type="text" name="title" value={mission.title} required>
-    </label>
-    <div class="pair">
-      <label>Guide written by <span class="muted">(their Slack name, shown as @name)</span>
-        <input type="text" name="authorName" value={mission.authorName} placeholder="javi">
-      </label>
-      <label>Their Slack ID <span class="muted">(for their photo)</span>
-        <input type="text" name="authorSlackId" value={mission.authorSlackId} placeholder="U0123456789">
-      </label>
+  <div class="editor-split">
+    <!-- ===== LEFT: the editor ===== -->
+    <div class="editor-col">
+      {saved && <p class="notice">Saved.</p>}
+      {error && <p class="notice error">{error}</p>}
+
+      <nav class="editor-jump" aria-label="Parts of the editor">
+        <a href="#setup">Setup</a>
+        <a href="#overview">Overview</a>
+        <a href="#beginner"><span class="if-two">Beginner</span><span class="if-one">Mission</span></a>
+        <a href="#expert" class="if-two">Expert</a>
+        <a href="#waivers">Waivers</a>
+      </nav>
+
+      <form class="mission-form" id="mission-form" method="post" data-day={day}>
+        <!-- what kind of mission it is, and when -->
+        <section class="card editor-section" id="setup">
+          <h2>Setup</h2>
+          <label>Date <span class="muted">(opens at midnight ET, for 24 hours)</span>
+            <input type="date" name="date" value={mission.date} required>
+          </label>
+
+          <fieldset class="kinds">
+            <legend>What people send</legend>
+            {[
+              { value: '', name: 'Software', help: 'A GitHub repo and a playable link', on: !mission.cad && !mission.hardware && !mission.slackBot },
+              { value: 'cad', name: 'CAD', help: 'A Printables link instead of a repo and playable link', on: mission.cad },
+              { value: 'hardware', name: 'Hardware', help: 'A GitHub repo and screenshot, no playable link; time from Lapse only', on: mission.hardware },
+              { value: 'slackBot', name: 'Slack bot', help: 'Their public Slack channel is the playable link; opencode checks the bot does 2 things beyond its welcome', on: mission.slackBot },
+            ].map((k) => (
+              <label class="kind">
+                <input type="radio" name="kind" value={k.value} checked={k.on}>
+                <span><strong>{k.name}</strong><span class="muted">{k.help}</span></span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div class="toggles">
+            <label class="toggle">
+              <input type="checkbox" name="twoVersions" checked={mission.expertGuide.trim() !== ''}>
+              <span><strong>Two versions</strong> (beginner &amp; expert) <span class="muted">People pick a guide first; each version gets its own card, overview and guide.</span></span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" name="askTwist" checked={mission.askTwist}>
+              <span><strong>Ask "What did you make your own?"</strong> <span class="muted">Required: for guided missions, where a copy of the tutorial isn't approved.</span></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- shared by both versions -->
+        <section class="card editor-section" id="overview" data-preview="overview">
+          <h2>Overview</h2>
+          <label>Title
+            <input type="text" name="title" value={mission.title} required>
+          </label>
+          <div class="pair">
+            <label>Guide written by <span class="muted">(Slack name, shown as @name)</span>
+              <input type="text" name="authorName" value={mission.authorName} placeholder="javi">
+            </label>
+            <label>Their Slack ID <span class="muted">(for their photo)</span>
+              <input type="text" name="authorSlackId" value={mission.authorSlackId} placeholder="U0123456789">
+            </label>
+          </div>
+        </section>
+
+        <!-- With "Two versions" ticked there are two of these, Beginner and
+             Expert, each with its pick-page card, overview and guide.
+             Unticked, this one is just "the mission" and Expert is hidden. -->
+        {(['beginner', 'expert'] as const).map((version) => {
+          const expert = version === 'expert';
+          const field = (beginnerName: string, expertName: string) => (expert ? expertName : beginnerName);
+          const value = (name: keyof typeof mission) => String(mission[name] ?? '');
+          const fallback = expert ? 'empty = the Beginner one' : '';
+          return (
+            <section class:list={['card editor-section version', { 'if-two': expert }]} id={version} data-version={version}>
+              <h2>
+                {expert ? 'Expert version' : <><span class="if-two">Beginner version</span><span class="if-one">The mission</span></>}
+              </h2>
+              {expert && <p class="muted">Overview boxes left empty use the Beginner version's. Unticking "Two versions" and saving removes this guide.</p>}
+
+              <fieldset class="sub if-two" data-preview="pick">
+                <legend>Its card on the pick page</legend>
+                <div class="field">
+                  <label for={`${version}-card-image`}>Picture</label>
+                  <div class="image-field">
+                    <input type="text" id={`${version}-card-image`} name={field('beginnerImage', 'expertImage')} value={value(field('beginnerImage', 'expertImage') as keyof typeof mission)} placeholder="https://...">
+                    <label class="button ghost small upload-button">Upload<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload={field('beginnerImage', 'expertImage')}></label>
+                  </div>
+                  <span class="muted" aria-live="polite"></span>
+                </div>
+                <label>Short description <span class="muted">(Markdown, a sentence or two)</span>
+                  <textarea class="short" name={field('beginnerBlurb', 'expertBlurb')}>{value(field('beginnerBlurb', 'expertBlurb') as keyof typeof mission)}</textarea>
+                </label>
+              </fieldset>
+
+              <fieldset class="sub" data-preview="overview">
+                <legend>Overview</legend>
+                <label>Description <span class="muted">(Markdown: the short intro under the title{fallback && `; ${fallback}`})</span>
+                  <textarea class="short" name={field('description', 'expertDescription')}>{value(field('description', 'expertDescription') as keyof typeof mission)}</textarea>
+                </label>
+                <div class="field">
+                  <label for={`${version}-image`}>Picture <span class="muted">(shown on the right{fallback && `; ${fallback}`})</span></label>
+                  <div class="image-field">
+                    <input type="text" id={`${version}-image`} name={field('imageUrl', 'expertImageUrl')} value={value(field('imageUrl', 'expertImageUrl') as keyof typeof mission)} placeholder="https://...">
+                    <label class="button ghost small upload-button">Upload<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload={field('imageUrl', 'expertImageUrl')}></label>
+                  </div>
+                  <span class="muted" aria-live="polite"></span>
+                </div>
+                <label>{expert ? '"Still an expert?"' : '"Already an expert?"'} <span class="muted">(Markdown: what to make instead of following the guide{fallback && `; ${fallback}`})</span>
+                  <textarea class="short" name={field('expertText', 'expertExpertText')}>{value(field('expertText', 'expertExpertText') as keyof typeof mission)}</textarea>
+                </label>
+                <label>Requirements <span class="muted">(one per line{expert && '; empty = the Beginner ones'})</span>
+                  <textarea class="short" name={field('requirements', 'expertRequirements')}>{value(field('requirements', 'expertRequirements') as keyof typeof mission)}</textarea>
+                </label>
+              </fieldset>
+
+              <fieldset class="sub" data-preview="guide">
+                <legend>Guide</legend>
+                <div class="guide-tools field">
+                  <details class="md-help">
+                    <summary>Markdown help</summary>
+                    <p class="muted">
+                      Each <code># Heading</code> starts a section (its own page, numbered on the left),
+                      and each <code>## Heading</code> is a part of that section (listed under it).
+                      <code>**bold**</code>, <code>*italic*</code>, <code>[a link](https://...)</code>, lists, <code>`code`</code>
+                      and pictures <code>![](https://...)</code> all work. The preview follows your cursor.
+                    </p>
+                  </details>
+                  <label class="button ghost small upload-button" title="Uploads a picture and puts it where your cursor is">Add a picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload={field('guide', 'expertGuide')}></label>
+                  <span class="muted" aria-live="polite"></span>
+                </div>
+                <textarea class="guide-input" name={field('guide', 'expertGuide')} aria-label={expert ? 'Expert guide' : 'Guide'} placeholder={expert ? '# The expert guide (Markdown, like the beginner one)' : '# Getting started'} spellcheck="true">{value(field('guide', 'expertGuide') as keyof typeof mission)}</textarea>
+              </fieldset>
+            </section>
+          );
+        })}
+
+        <!-- always in view at the bottom of the editor -->
+        <div class="save-bar">
+          <label class="toggle published">
+            <input type="checkbox" name="published" checked={mission.published}>
+            <span><strong>Published</strong> <span class="muted">(unpublished missions never open)</span></span>
+          </label>
+          <span class="save-state" aria-live="polite"><span class="if-clean">All changes saved</span><span class="if-dirty">Unsaved changes</span></span>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+
+      <!-- waivers: someone forgot to record their time (Lapse, Hackatime) but
+           did the work, or got stuck and missed the deadline; this lets them
+           send it with no time check, after it closes, or both -->
+      <section class="card editor-section" id="waivers">
+        <h2>Waivers</h2>
+        <p class="muted">
+          Let someone send this mission without the {mission.hardware ? 'Lapse' : 'Hackatime'} time check (for example
+          when they forgot to record: picking projects becomes optional, there's no minimum, and the reason goes to
+          the reviewer on Ari), and/or after it closes (their time still counts from the mission's 24 hours, and
+          Submit stays open for them until they send it). Only for day {day}.
+        </p>
+        {waiverNotice && <p class="notice">{waiverNotice}</p>}
+        {waiverError && <p class="notice error">{waiverError}</p>}
+        <form method="post" action="#waivers" class="stack">
+          <input type="hidden" name="action" value="waive">
+          <label>Their Slack ID or email
+            <input type="text" name="who" required placeholder="U0123456789">
+          </label>
+          <label>Why <span class="muted">(shown to the reviewer)</span>
+            <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="Forgot to start Lapse; showed the PCB in #advent">
+          </label>
+          <label class="inline"><input type="checkbox" name="skipTime" checked> Waive the time check</label>
+          <label class="inline"><input type="checkbox" name="late"> Let them send it after it closes</label>
+          <button type="submit">Add waiver</button>
+        </form>
+        {waivers.length > 0 && (
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Who</th><th>Waives</th><th>Why</th><th>By</th><th>Sent?</th><th></th></tr></thead>
+              <tbody>
+                {waivers.map(({ w, u, by, sent }) => (
+                  <tr>
+                    <td>{u.name ?? u.email}<div class="muted">{u.slackId}</div></td>
+                    <td>{[w.skipTime && 'time check', w.late && 'deadline'].filter(Boolean).join(', ')}</td>
+                    <td>{w.reason}</td>
+                    <td>{by ?? '-'}</td>
+                    <td>{sent ? <a href={`/admin/submissions/${sent}/`}>Yes</a> : 'Not yet'}</td>
+                    <td>
+                      <form method="post" action="#waivers">
+                        <input type="hidden" name="action" value="unwaive">
+                        <input type="hidden" name="id" value={w.id}>
+                        <button type="submit" class="small ghost">Remove</button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
 
-    <!-- With "Two versions" ticked, everything below splits into two boxes,
-         Beginner and Expert, each with its pick-page card, overview and
-         guide (admin.css). Unticked, the Beginner box is just the mission's
-         fields as usual and the Expert box is hidden. -->
-    <section class="version-box">
-      <h2 class="version-title">Beginner version</h2>
-
-      <fieldset class="version-card">
-        <legend>Its card on the pick page</legend>
-        <label>Picture <span class="muted">(an image address, or upload one)</span>
-          <input type="text" name="beginnerImage" value={mission.beginnerImage} placeholder="https://...">
-        </label>
-        <label class="upload">
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="beginnerImage">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-        <label>Short description <span class="muted">(Markdown, a sentence or two)</span>
-          <textarea class="short" name="beginnerBlurb">{mission.beginnerBlurb}</textarea>
-        </label>
-      </fieldset>
-
-      <h3 class="version-only">Overview</h3>
-      <label>Description <span class="muted">(Markdown: the short intro under the title)</span>
-        <textarea class="short" name="description">{mission.description}</textarea>
-      </label>
-      <label>Picture <span class="muted">(shown on the right: paste an image address, or upload one)</span>
-        <input type="text" name="imageUrl" value={mission.imageUrl} placeholder="https://...">
-      </label>
-      <label class="upload">
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="imageUrl">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-      <label>"Already an expert?" <span class="muted">(Markdown: what to make instead of following the guide)</span>
-        <textarea class="short" name="expertText">{mission.expertText}</textarea>
-      </label>
-      <label>Requirements <span class="muted">(one per line)</span>
-        <textarea class="short" name="requirements">{mission.requirements}</textarea>
-      </label>
-
-      <h3>Guide</h3>
-      <div class="muted help">
-        Written in Markdown. Each <code># Heading</code> starts a section (its own page, numbered on the left),
-        and each <code>## Heading</code> is a part of that section (listed under it, with a dotted line between parts).
-        <code>**bold**</code>, <code>*italic*</code>, <code>[a link](https://...)</code>, lists, <code>`code`</code>
-        and pictures <code>![](https://...)</code> all work.
+    <!-- ===== RIGHT: the live preview =====
+         Two frames: the next version loads in the hidden one, then they
+         swap, so the preview never flashes white while you type. -->
+    <aside class="preview-pane" aria-label="Preview">
+      <div class="preview-bar">
+        <div class="preview-tabs" role="tablist">
+          <button type="button" role="tab" class="if-two" data-view="pick">Pick page</button>
+          <button type="button" role="tab" data-view="beginner" aria-selected="true"><span class="if-two">Beginner</span><span class="if-one">Mission</span></button>
+          <button type="button" role="tab" class="if-two" data-view="expert">Expert</button>
+        </div>
+        <span class="preview-state"><span class="dot"></span><span class="label">Live preview</span></span>
+        <div class="preview-devices" role="group" aria-label="Screen size">
+          <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+          <button type="button" data-device="phone" aria-pressed="false">Phone</button>
+        </div>
       </div>
-      <label class="upload">Add a picture to the guide <span class="muted">(uploads it and puts it where your cursor is)</span>
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="guide">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-      <textarea name="guide" aria-label="Guide">{mission.guide}</textarea>
-    </section>
-
-    <section class="version-box version-expert">
-      <h2 class="version-title">Expert version</h2>
-      <p class="muted help">Its overview boxes left empty use the Beginner version's. Unticking "Two versions" at the top and saving removes this guide.</p>
-
-      <fieldset class="version-card">
-        <legend>Its card on the pick page</legend>
-        <label>Picture <span class="muted">(an image address, or upload one)</span>
-          <input type="text" name="expertImage" value={mission.expertImage} placeholder="https://...">
-        </label>
-        <label class="upload">
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="expertImage">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-        <label>Short description <span class="muted">(Markdown, a sentence or two)</span>
-          <textarea class="short" name="expertBlurb">{mission.expertBlurb}</textarea>
-        </label>
-      </fieldset>
-
-      <h3>Overview</h3>
-      <label>Description <span class="muted">(Markdown; empty = the Beginner one)</span>
-        <textarea class="short" name="expertDescription">{mission.expertDescription}</textarea>
-      </label>
-      <label>Picture <span class="muted">(on the right; empty = the Beginner one)</span>
-        <input type="text" name="expertImageUrl" value={mission.expertImageUrl} placeholder="https://...">
-      </label>
-      <label class="upload">
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="expertImageUrl">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-      <label>"Still an expert?" <span class="muted">(Markdown; empty = the Beginner one)</span>
-        <textarea class="short" name="expertExpertText">{mission.expertExpertText}</textarea>
-      </label>
-      <label>Requirements <span class="muted">(one per line; empty = the Beginner ones)</span>
-        <textarea class="short" name="expertRequirements">{mission.expertRequirements}</textarea>
-      </label>
-
-      <h3>Guide</h3>
-      <label class="upload">Add a picture to the guide <span class="muted">(uploads it and puts it where your cursor is)</span>
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-upload="expertGuide">
-        <span class="muted" aria-live="polite"></span>
-      </label>
-      <textarea name="expertGuide" aria-label="Expert guide" placeholder="# The expert guide (Markdown, like the beginner one)">{mission.expertGuide}</textarea>
-    </section>
-
-    <label class="inline"><input type="checkbox" name="published" checked={mission.published}> Published (unpublished missions never open)</label>
-    <button type="submit">Save</button>
-  </form>
-  <p class="muted">Preview shows the saved version: save first.</p>
-
-  <!-- waivers: someone forgot to record their time (Lapse, Hackatime) but
-       did the work, or got stuck and missed the deadline; this lets them
-       send it with no time check, after it closes, or both -->
-  <section class="card" id="waivers">
-    <h2>Waivers</h2>
-    <p class="muted">
-      Let someone send this mission without the {mission.hardware ? 'Lapse' : 'Hackatime'} time check (for example
-      when they forgot to record: picking projects becomes optional, there's no minimum, and the reason goes to
-      the reviewer on Ari), and/or after it closes (their time still counts from the mission's 24 hours, and
-      Submit stays open for them until they send it). Only for day {day}.
-    </p>
-    {waiverNotice && <p class="notice">{waiverNotice}</p>}
-    {waiverError && <p class="notice error">{waiverError}</p>}
-    <form method="post" action="#waivers" class="stack">
-      <input type="hidden" name="action" value="waive">
-      <div class="pair">
-        <label>Their Slack ID or email
-          <input type="text" name="who" required placeholder="U0123456789">
-        </label>
-        <label>Why <span class="muted">(shown to the reviewer)</span>
-          <input type="text" name="reason" required minlength="5" maxlength="500" placeholder="Forgot to start Lapse; showed the PCB in #advent">
-        </label>
+      <div class="preview-stage" data-device="desktop">
+        <iframe name="mission-preview-a" title="Preview of the mission page" class="shown"></iframe>
+        <iframe name="mission-preview-b" title="Preview of the mission page" tabindex="-1"></iframe>
       </div>
-      <label class="inline"><input type="checkbox" name="skipTime" checked> Waive the time check</label>
-      <label class="inline"><input type="checkbox" name="late"> Let them send it after it closes</label>
-      <button type="submit">Add waiver</button>
-    </form>
-    {waivers.length > 0 && (
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Who</th><th>Waives</th><th>Why</th><th>By</th><th>Sent?</th><th></th></tr></thead>
-          <tbody>
-            {waivers.map(({ w, u, by, sent }) => (
-              <tr>
-                <td>{u.name ?? u.email}<div class="muted">{u.slackId}</div></td>
-                <td>{[w.skipTime && 'time check', w.late && 'deadline'].filter(Boolean).join(', ')}</td>
-                <td>{w.reason}</td>
-                <td>{by ?? '-'}</td>
-                <td>{sent ? <a href={`/admin/submissions/${sent}/`}>Yes</a> : 'Not yet'}</td>
-                <td>
-                  <form method="post" action="#waivers">
-                    <input type="hidden" name="action" value="unwaive">
-                    <input type="hidden" name="id" value={w.id}>
-                    <button type="submit" class="small ghost">Remove</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </section>
+      <p class="preview-foot muted">Shows your unsaved changes, as participants will see them. Nothing is saved until you press Save.</p>
+    </aside>
+  </div>
 </Admin>
 
 <script>
-  // Uploading a picture: sends it straight to storage (the same way
-  // participants' screenshots are uploaded), then puts its address in the
-  // picture field, or into the guide where the cursor was.
+  const form = document.querySelector<HTMLFormElement>('#mission-form')!;
+  const day = form.dataset.day!;
+  const twoVersions = form.querySelector<HTMLInputElement>('[name="twoVersions"]')!;
+
+  // ---------- unsaved changes ----------
+  // "Unsaved changes" beside Save, and a warning before leaving with them
+  const snapshot = () => new URLSearchParams(new FormData(form) as unknown as Record<string, string>).toString();
+  let savedState = snapshot();
+  let leaving = false;
+  const isDirty = () => !leaving && snapshot() !== savedState;
+  form.addEventListener('submit', () => (leaving = true));
+  addEventListener('beforeunload', (e) => {
+    if (isDirty()) e.preventDefault();
+  });
+
+  // ---------- uploading a picture ----------
+  // Sends it straight to storage (the same way participants' screenshots
+  // are uploaded), then puts its address in the picture field, or into the
+  // guide where the cursor was.
   document.querySelectorAll<HTMLInputElement>('[data-upload]').forEach((input) => {
-    const status = input.parentElement!.querySelector<HTMLElement>('[aria-live]')!;
-    const target = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${input.dataset.upload}"]`)!;
+    const status = input.closest('.field')!.querySelector<HTMLElement>('[aria-live]')!;
+    const target = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${input.dataset.upload}"]`)!;
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;
@@ -344,6 +358,7 @@ const waivers = await db
         } else {
           target.value = body.publicUrl;
         }
+        target.dispatchEvent(new Event('input', { bubbles: true }));   // updates the preview
         status.textContent = 'Uploaded! Remember to save.';
       } catch (e) {
         status.textContent = e instanceof Error ? e.message : "The upload didn't work.";
@@ -352,4 +367,177 @@ const waivers = await db
       }
     });
   });
+
+  // ---------- the live preview ----------
+  // The form (unsaved) is posted into a frame showing the participants'
+  // page with ?preview, which shows it instead of the saved mission (admins
+  // only). It loads in the hidden frame, then the two swap. Where you are in
+  // the preview (the page of the guide, how far down) is kept.
+  type View = 'pick' | 'beginner' | 'expert';
+  const pane = document.querySelector<HTMLElement>('.preview-pane')!;
+  const stage = pane.querySelector<HTMLElement>('.preview-stage')!;
+  const frames = [...stage.querySelectorAll<HTMLIFrameElement>('iframe')];
+  const state = pane.querySelector<HTMLElement>('.preview-state')!;
+  let shown = 0;                       // the frame you see
+  let shownView: View | null = null;   // what it shows
+  let loading: number | null = null;   // the frame loading the next version
+  let view: View = 'beginner';         // what the preview should show
+  let hash = '#overview';              // where on it (the overview or a page of the guide)
+  let scroll = 0;                      // and how far down
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const live = () => frames[shown].contentWindow;
+  const liveHash = () => { try { return live()?.location.hash ?? ''; } catch { return ''; } };
+
+  function refresh() {
+    clearTimeout(timer);
+    if (loading === null) {
+      // staying on the same page: keep where the admin had got to in it
+      if (view === shownView) {
+        try {
+          hash = liveHash() || hash;
+          scroll = live()?.scrollY ?? 0;
+        } catch { /* not loaded yet */ }
+      } else {
+        scroll = 0;
+      }
+    }
+    loading ??= 1 - shown;
+    state.classList.add('loading');
+    const action = view === 'pick' ? `/app/mission/${day}/pick?preview` : `/app/mission/${day}/?guide=${view}&preview${hash}`;
+    form.setAttribute('action', action);
+    form.setAttribute('target', frames[loading].name);
+    form.submit();   // (skips the browser's checks for required fields: fine for a preview)
+    form.removeAttribute('action');
+    form.removeAttribute('target');
+  }
+  const refreshSoon = (wait = 450) => {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, wait);
+  };
+
+  frames.forEach((frame, i) => {
+    frame.addEventListener('load', () => {
+      if (i !== loading) return;
+      const win = frame.contentWindow!;
+      // the page puts itself at the top once it's ready: go back down after
+      requestAnimationFrame(() => setTimeout(() => win.scrollTo(0, scroll), 0));
+      frames[shown].classList.remove('shown');
+      frames[shown].tabIndex = -1;
+      frame.classList.add('shown');
+      frame.removeAttribute('tabindex');
+      shown = i;
+      shownView = view;
+      loading = null;
+      state.classList.remove('loading');
+    });
+  });
+
+  // ---------- what the preview shows ----------
+  const tabs = [...pane.querySelectorAll<HTMLButtonElement>('[data-view]')];
+  function show(next: View, at = '#overview') {
+    if (!twoVersions.checked) next = 'beginner';
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === next)));
+    if (next === view && next === shownView && loading === null) {
+      // the same page: just move to that part of it, no reload
+      if (next !== 'pick' && at !== liveHash()) jump(at);
+      return;
+    }
+    view = next;
+    hash = at;
+    refresh();
+  }
+  // the overview or a page of the guide, in the frame you see: clicks the
+  // page's own navigation (n = 0 is the overview)
+  function jump(at: string) {
+    hash = at;
+    const n = at === '#overview' ? 0 : Number(at.match(/^#guide-(\d+)/)?.[1] ?? 0);
+    frames[shown].contentDocument?.querySelector<HTMLElement>(`[data-go="${n}"]`)?.click();
+  }
+  tabs.forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view as View)));
+  // a link in the preview to the other version, or a card on the pick page
+  addEventListener('message', (e) => {
+    if (e.origin === location.origin && e.data?.missionPreview === 'guide') show(e.data.guide);
+  });
+
+  // where the cursor is in a guide: which page ("# Heading" = a section)
+  // and which part of it ("## Heading"), like guideSections in
+  // src/lib/missions.ts. Anything before the first "# Heading" is page 1.
+  function placeInGuide(text: string, at: number) {
+    const first = text.search(/^# /m);
+    let page = (first === -1 ? text : text.slice(0, first)).trim() ? 1 : 0;
+    let part = 0;
+    let fence = false;
+    for (const line of text.slice(0, at).split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      else if (fence) continue;
+      else if (/^# /.test(line)) { page++; part = 0; }
+      else if (/^## /.test(line)) part++;
+    }
+    return { page: Math.max(page, 1), part };
+  }
+
+  // the preview follows what you're editing: a pick-page card shows the
+  // pick page, the overview fields that version's overview, and the guide
+  // the page (and part) your cursor is on
+  let lastPart = '';
+  function follow(field: Element) {
+    const version = (field.closest<HTMLElement>('[data-version]')?.dataset.version ?? view) as View;
+    const where = field.closest<HTMLElement>('[data-preview]')?.dataset.preview;
+    if (where === 'pick') return show('pick');
+    if (where === 'overview') return show(version === 'pick' ? 'beginner' : version, '#overview');
+    if (where === 'guide' && field instanceof HTMLTextAreaElement) {
+      const { page, part } = placeInGuide(field.value, field.selectionStart);
+      show(version as View, `#guide-${page}`);
+      // scroll to the part under the cursor, when it changes
+      const id = part ? `part-${page}-${part}` : '';
+      if (id !== lastPart) {
+        lastPart = id;
+        if (id && loading === null) frames[shown].contentDocument?.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }
+  form.addEventListener('focusin', (e) => follow(e.target as Element));
+  form.querySelectorAll<HTMLTextAreaElement>('.guide-input').forEach((guide) => {
+    for (const type of ['click', 'keyup'] as const) guide.addEventListener(type, () => follow(guide));
+  });
+
+  // any change: the preview catches up (soon after you stop typing), and
+  // "Unsaved changes" shows
+  const saveBar = form.querySelector<HTMLElement>('.save-bar')!;
+  form.addEventListener('input', (e) => {
+    saveBar.classList.toggle('dirty', isDirty());
+    const field = e.target as HTMLInputElement;
+    if (field.type === 'file') return;
+    if (field === twoVersions && !twoVersions.checked && view !== 'beginner') return show('beginner');
+    refreshSoon(field.type === 'checkbox' || field.type === 'radio' || field.type === 'date' ? 0 : 450);
+  });
+
+  // ---------- desktop or phone ----------
+  // Desktop: the page laid out 1120 wide (its navigation and the guide at
+  // full size: MissionPreview.astro), or the pane's width if wider, shrunk
+  // to fit the pane. Phone: 390 wide, as it is.
+  const devices = [...pane.querySelectorAll<HTMLButtonElement>('[data-device]')];
+  function fit() {
+    const phone = stage.dataset.device === 'phone';
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    const width = phone ? 390 : Math.max(1120, w);
+    const scale = Math.min(1, w / width);
+    stage.style.setProperty('--frame-w', `${width}px`);
+    stage.style.setProperty('--frame-h', `${h / scale}px`);
+    stage.style.setProperty('--frame-scale', String(scale));
+    stage.style.setProperty('--frame-x', `${Math.max(0, (w - width * scale) / 2)}px`);
+  }
+  devices.forEach((button) =>
+    button.addEventListener('click', () => {
+      stage.dataset.device = button.dataset.device;
+      devices.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+      fit();
+    }),
+  );
+  new ResizeObserver(fit).observe(stage);
+  fit();
+
+  refresh();
 </script>

@@ -80,3 +80,67 @@ export function guideSections(markdown: string): GuideSection[] {
     return { title: group.title || (groups.length > 1 ? 'Introduction' : 'Guide'), html, parts };
   });
 }
+
+/** The mission's fields from the editor at /admin/missions/N, as they'd be
+ *  saved. Used both to save them and to preview them before saving (an
+ *  admin's POST to /app/mission/N?preview: see previewMission). */
+export function missionFromForm(form: FormData) {
+  const text = (name: string) => String(form.get(name) ?? '');
+  const ticked = (name: string) => form.get(name) === 'on';
+  const kind = text('kind');
+  return {
+    date: text('date'),
+    title: text('title').trim(),
+    description: text('description'),
+    imageUrl: text('imageUrl').trim(),
+    authorName: text('authorName').trim().replace(/^@/, ''),
+    authorSlackId: text('authorSlackId').trim(),
+    expertText: text('expertText'),
+    requirements: text('requirements'),
+    guide: text('guide'),
+    // a second, expert version of the guide (empty: just the one guide).
+    // Unticking "Two versions" removes it; the rest is kept for next time.
+    expertGuide: ticked('twoVersions') ? text('expertGuide') : '',
+    beginnerImage: text('beginnerImage').trim(),
+    beginnerBlurb: text('beginnerBlurb'),
+    expertImage: text('expertImage').trim(),
+    expertBlurb: text('expertBlurb'),
+    expertDescription: text('expertDescription'),
+    expertImageUrl: text('expertImageUrl').trim(),
+    expertExpertText: text('expertExpertText'),
+    expertRequirements: text('expertRequirements'),
+    // what people send ("kind", one of these or none: a software project,
+    // a GitHub repo and a playable link).
+    // A CAD mission: the submit form asks for a Printables link instead of a repo
+    cad: kind === 'cad',
+    // a hardware mission: a GitHub repo and screenshot, time from Lapse only
+    hardware: kind === 'hardware',
+    // a Slack bot mission: the playable link is their public Slack channel,
+    // and the pre-ship checks look at it and at the bot's extra features
+    slackBot: kind === 'slackBot',
+    // asks "What did you make your own?" (required)
+    askTwist: ticked('askTwist'),
+    published: ticked('published'),
+  } satisfies Partial<Mission>;
+}
+
+/** The live preview beside the editor at /admin/missions/N: the editor's
+ *  form is posted (unsaved) into a frame showing /app/mission/N?preview (or
+ *  its pick page). For an admin's preview post, this puts the unsaved fields
+ *  over the saved mission and lets our own admin page show it in a frame
+ *  (every other page refuses frames: src/middleware.ts). Returns whether
+ *  this is a preview. */
+export async function previewMission(
+  astro: { request: Request; url: URL; locals: App.Locals; response: { headers: Headers } },
+  mission: Mission,
+): Promise<boolean> {
+  if (astro.request.method !== 'POST' || !astro.locals.isAdmin || !astro.url.searchParams.has('preview')) return false;
+  const form = await astro.request.formData();
+  const changes = missionFromForm(form);
+  // a blank date would break the page's countdown: keep the saved one
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(changes.date)) changes.date = mission.date;
+  Object.assign(mission, changes);
+  astro.response.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'self'");
+  return true;
+}

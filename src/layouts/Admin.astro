@@ -16,8 +16,10 @@ interface Props {
   subtitle?: string;
   /** where "back" goes, for pages inside a section */
   back?: { href: string; label: string };
+  /** use the whole width of the window (the mission editor and its preview) */
+  wide?: boolean;
 }
-const { title, section, subtitle, back } = Astro.props;
+const { title, section, subtitle, back, wide } = Astro.props;
 
 // the sidebar's badges
 const [{ unsent }] = await db.select({ unsent: count() }).from(submissions).where(isNull(submissions.ariId));
@@ -73,7 +75,7 @@ const visible = Astro.locals.isClubsTeam ? links.filter((l) => l.key === 'clubs'
       {user && <span class="who">{user.name ?? user.email}</span>}
     </div>
   </aside>
-  <main>
+  <main class:list={{ wide }}>
     <header class="page-head">
       <div>
         {back && <a class="back" href={back.href}>← {back.label}</a>}
