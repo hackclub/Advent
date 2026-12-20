@@ -1,0 +1,1 @@
+ALTER TABLE "submissions" ADD COLUMN "lapse_hackatime_projects" text[] DEFAULT '{}'::text[] NOT NULL;

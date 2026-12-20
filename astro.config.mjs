@@ -50,6 +50,13 @@ export default defineConfig({
       // reads coding time through the admin API, so private stats work too.
       // Unset, it's read from the public stats API.
       HACKATIME_ADMIN_KEY: envField.string({ ...secret, optional: true }),
+      // Lapse (lapse.hackclub.com): a program key (pk_lapse_..., scopes
+      // timelapse:read, user:read and admin:read). With it, hardware missions
+      // pick their Lapse timelapses straight from Lapse (src/lib/lapse.ts),
+      // and their time is those timelapses' durations. Unset, they pick
+      // Hackatime projects in the "Lapse" language instead.
+      LAPSE_API_URL: envField.string({ ...secret, default: 'https://api.lapse.hackclub.com/api', url: true }),
+      LAPSE_PROGRAM_KEY: envField.string({ ...secret, optional: true }),
       // optional: lets the hardware ship checks (src/lib/shipChecks.ts) use more than GitHub's 60 calls an hour
       GITHUB_TOKEN: envField.string({ ...secret, optional: true }),
       // the Slack bot feature checker (checker/: its own deployment, inside

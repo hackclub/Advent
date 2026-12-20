@@ -218,6 +218,20 @@
       "when": 1797779743280,
       "tag": "0030_airtable_table_per_day",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797798090097,
+      "tag": "0031_lapse_timelapses",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797800209638,
+      "tag": "0032_lapse_hackatime_projects",
+      "breakpoints": true
     }
   ]
 }

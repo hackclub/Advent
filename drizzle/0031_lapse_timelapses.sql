@@ -1,0 +1,1 @@
+ALTER TABLE "submissions" ADD COLUMN "lapse_timelapses" text[] DEFAULT '{}'::text[] NOT NULL;

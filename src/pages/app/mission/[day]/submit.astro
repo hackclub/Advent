@@ -10,7 +10,8 @@ import { db, missions, modelFiles } from '../../../../db';
 import { formatDuration, HackatimeError, projectOptions, type ProjectOption } from '../../../../lib/hackatime';
 import { MAX_MODEL_FILES, MODEL_EXTENSIONS, SOURCE_EXTENSIONS } from '../../../../lib/modelFiles';
 import { acceptingSubmissions, hasExtraGrace, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE, windowState } from '../../../../lib/schedule';
-import { canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, undoSubmission, usedProjects } from '../../../../lib/submissions';
+import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, undoSubmission, usedProjects } from '../../../../lib/submissions';
+import { LapseError, timelapseUrl, type TimelapseOption } from '../../../../lib/lapse';
 import { addressShared } from '../../../../lib/hca';
 import { guideSections } from '../../../../lib/missions';
 
@@ -82,23 +83,47 @@ const nestGuideHref = (() => {
   return `/app/mission/${day}/${part ? `#${part.id}` : ''}`;
 })();
 let projects: ProjectOption[] = [];
+// hardware missions with LAPSE_PROGRAM_KEY set: their timelapses since 13
+// December, from Lapse (ones already sent with another mission are left out)
+let timelapses: TimelapseOption[] = [];
 // projects already sent with another day's mission: shown, but can't be picked
 let used = new Map<string, number>();
 let hackatimeError: string | null = null;   // for the picker's Refresh button
+// hardware missions with the Lapse API: "Choose by project" (the button next
+// to Refresh) shows Hackatime projects in the "Lapse" language instead of
+// timelapses, as hardware missions without the API always do; when that
+// list can't be loaded, why
+let projectsError: string | null = null;
 if (!blocked) {
-  used = await usedProjects(user.id, mission.day);
-  try {
-    const now = new Date();
+  const now = new Date();
+  const end = now < submitsUntil(window) ? now : submitsUntil(window);
+  const loadProjects = async () => {
+    used = await usedProjects(user.id, mission.day);
     // only projects with time since tracking started
     const since = localMidnight(TRACKING_START_DATE, MISSION_TIME_ZONE);
-    projects = await projectOptions(user.slackId!, since, window.start, now < submitsUntil(window) ? now : submitsUntil(window));
-    // hardware missions: only Lapse recordings count
-    if (asks.lapse) projects = projects.filter((p) => p.lapse);
-  } catch (e) {
-    if (!(e instanceof HackatimeError)) throw e;
-    hackatimeError = e.message;
-    error ??= e.message;
+    projects = await projectOptions(user.slackId!, since, window.start, end);
+    // hardware missions: only Lapse recordings count, and (like timelapses)
+    // ones already sent with another day, themselves or through their
+    // timelapses, aren't listed at all
+    if (asks.lapse) projects = projects.filter((p) => p.lapse && !used.has(p.name));
+  };
+  const failed = (e: unknown) => {
+    if (!(e instanceof HackatimeError) && !(e instanceof LapseError)) throw e;
+    return e.message;
+  };
+  if (asks.lapseApi) {
+    const [t, p] = await Promise.allSettled([availableTimelapses(user, mission.day, end), loadProjects()]);
+    if (t.status === 'fulfilled') timelapses = t.value;
+    else hackatimeError = failed(t.reason);
+    if (p.status === 'rejected') projectsError = failed(p.reason);
+  } else {
+    try {
+      await loadProjects();
+    } catch (e) {
+      hackatimeError = failed(e);
+    }
   }
+  if (hackatimeError) error ??= hackatimeError;
 }
 
 // what's filled in: what you just typed if it didn't go through, or what
@@ -118,6 +143,7 @@ const fill = {
   description: was('description', prev?.description),
   screenshotUrl: was('screenshotUrl', prev?.screenshotUrl),
   projects: posted ? posted.getAll('hackatimeProjects').map(String) : (prev?.hackatimeProjects ?? []),
+  timelapses: posted ? posted.getAll('lapseTimelapses').map(String) : (prev?.lapseTimelapses ?? []),
   githubUsername: was('githubUsername', user.githubUsername),
   guideFeedback: was('guideFeedback', prev?.guideFeedback),
   twist: was('twist', prev?.twist),
@@ -129,11 +155,76 @@ const fill = {
   onNest: was('onNest', prev?.onNest == null ? '' : prev.onNest ? 'yes' : 'no'),
 };
 
+// the pickers' rows: Hackatime projects, and (hardware missions with the
+// Lapse API) timelapses
+type PickerRow = {
+  value: string;
+  name: string;
+  seconds: number;
+  /** shown when it has no time today: when it was last worked on */
+  lastActive: string | null;
+  /** timelapses: a small picture and a link to watch it (their time is
+   *  all theirs, not just today's) */
+  thumbnailUrl?: string | null;
+  href?: string;
+  processing?: boolean;
+};
+const timelapseRows: PickerRow[] = timelapses.map((t) => ({
+  value: t.id,
+  name: t.name,
+  seconds: t.seconds,
+  lastActive: t.createdAt.toISOString(),
+  thumbnailUrl: t.thumbnailUrl,
+  href: timelapseUrl(t.id),
+  processing: t.processing,
+}));
+const projectRows: PickerRow[] = projects.map((p) => ({ value: p.name, name: p.name, seconds: p.seconds, lastActive: p.lastActive }));
+
+// which one shows first: what they just sent, or (sent before) projects if
+// that's what they picked then, else timelapses
+const lapseMode: 'timelapses' | 'projects' = !asks.lapseApi
+  ? 'projects'
+  : posted
+    ? (posted.get('lapseMode') === 'projects' ? 'projects' : 'timelapses')
+    : prev && prev.hackatimeProjects.length && !prev.lapseTimelapses?.length ? 'projects' : 'timelapses';
+
 // the picker: what you picked first, then most recently worked on
-// a project sent with another day can't be picked again
-const picked = (p: ProjectOption) => fill.projects.includes(p.name) && !used.has(p.name);
-projects.sort((a, b) => Number(picked(b)) - Number(picked(a)) || Number(used.has(a.name)) - Number(used.has(b.name)));
-const pickedSeconds = projects.filter(picked).reduce((t, p) => t + p.seconds, 0);
+// a project sent with another day can't be picked again (timelapses that
+// were aren't listed at all)
+const order = (list: PickerRow[], before: string[]) => {
+  const picked = (r: PickerRow) => before.includes(r.value) && !used.has(r.value);
+  list.sort((a, b) => Number(picked(b)) - Number(picked(a)) || Number(used.has(a.value)) - Number(used.has(b.value)));
+  return { picked, seconds: list.filter(picked).reduce((t, r) => t + r.seconds, 0) };
+};
+
+// the pickers: one, or on hardware missions with the Lapse API two (only one
+// shows at a time; the other's ticks aren't counted)
+const pickers = [
+  ...(asks.lapseApi ? [{
+    mode: 'timelapses' as const,
+    field: 'lapseTimelapses',
+    rows: timelapseRows,
+    noun: 'timelapses',
+    search: 'Search your Lapse timelapses',
+    cards: true,
+    today: false,
+    error: null as string | null,   // shown as the slot's error instead
+    empty: 'timelapses',
+    ...order(timelapseRows, fill.timelapses),
+  }] : []),
+  {
+    mode: 'projects' as const,
+    field: 'hackatimeProjects',
+    rows: projectRows,
+    noun: 'projects',
+    search: 'Search your Hackatime projects',
+    cards: false,
+    today: true,
+    error: asks.lapseApi ? projectsError : null,
+    empty: asks.lapse ? 'recordings' : 'hackatime',
+    ...order(projectRows, fill.projects),
+  },
+];
 /** "just now", "5m ago", "3h ago", "4d ago", "2mo ago" */
 function ago(iso: string | null): string {
   if (!iso) return 'never';
@@ -225,6 +316,12 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                 {submission.timeWaiver && !submission.hackatimeSeconds
                   ? <li>Time check waived by an organizer</li>
                   : <li>{formatDuration(submission.hackatimeSeconds)} {asks.lapse ? 'recorded on Lapse' : 'on Hackatime'}</li>}
+                {submission.lapseTimelapses.length > 0 && (
+                  <li>
+                    {submission.lapseTimelapses.length === 1 ? 'Your timelapse' : 'Your timelapses'}:{' '}
+                    {submission.lapseTimelapses.map((id, i) => <Fragment>{i > 0 && ', '}<a href={timelapseUrl(id)} target="_blank" rel="noopener">{submission.lapseTimelapses.length > 1 ? `#${i + 1}` : 'watch it'}</a></Fragment>)}
+                  </li>
+                )}
               </ul>
             </div>
             {/* take it back and send it again, until the mission closes */}
@@ -254,6 +351,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           <p class="submit-intro">
             {skipTime
               ? <Fragment>An organizer has let you submit this one without the time check, so picking {asks.lapse ? 'Lapse recordings' : 'Hackatime projects'} below is optional.</Fragment>
+              : asks.lapseApi
+              ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {HACKATIME_MIN_MINUTES} minutes. Timelapses (and their Hackatime projects) can only go with one mission.</Fragment>
               : asks.lapse
               ? <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes recorded on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> today: this mission's time only counts from Lapse recordings.</Fragment>
               : <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes on Hackatime today.</Fragment>}
@@ -430,49 +529,111 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             </div>
 
             {/* the time: Hackatime (Lapse recordings show up there too; on
-                hardware missions, only Lapse recordings are listed) */}
+                hardware missions, only Lapse recordings are listed, or with
+                the Lapse API, today's timelapses straight from Lapse) */}
             <fieldset class="submit-field">
               {/* Refresh: loads this box again (new time from Hackatime) without
                   reloading the page, so nothing else you've filled in is lost */}
               <legend class="picker-legend">
-                <span>{asks.lapse ? 'Lapse Recording(s)' : 'Hackatime Project Name(s)'} {skipTime ? <span class="muted">(optional)</span> : <span class="req">*</span>}</span>
+                <span>
+                  {asks.lapseApi
+                    ? <Fragment><span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Lapse Timelapse(s)</span><span data-mode-label="projects" hidden={lapseMode !== 'projects'}>Lapse Recording(s)</span></Fragment>
+                    : asks.lapse ? 'Lapse Recording(s)' : 'Hackatime Project Name(s)'}
+                  {' '}{skipTime ? <span class="muted">(optional)</span> : <span class="req">*</span>}
+                </span>
+                <span class="picker-actions">
+                {/* hardware missions with the Lapse API: switch between picking
+                    timelapses and picking Hackatime projects (Lapse recordings) */}
+                {asks.lapseApi && (
+                  <Fragment>
+                    <input type="hidden" name="lapseMode" value={lapseMode} data-lapse-mode>
+                    <button type="button" class="picker-refresh" data-lapse-mode-toggle>
+                      <span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Choose by project</span>
+                      <span data-mode-label="projects" hidden={lapseMode !== 'projects'}>Choose by timelapse</span>
+                    </button>
+                  </Fragment>
+                )}
                 <button type="button" class="picker-refresh" data-picker-refresh aria-label={asks.lapse ? 'Refresh your Lapse time' : 'Refresh your Hackatime time'}>
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   <span data-picker-refresh-text>Refresh</span>
                 </button>
+                </span>
               </legend>
               <div data-picker-slot data-error={hackatimeError ?? undefined}>
-              {projects.length ? (
+              {pickers.map((pk) => (
+              <div data-picker-mode={pk.mode} hidden={asks.lapseApi && pk.mode !== lapseMode}>
+              {pk.rows.length ? (
                 <div class="picker" data-picker data-min={skipTime ? 0 : HACKATIME_MIN_MINUTES * 60}>
-                  {projects.length > 6 && (
-                    <input class="picker-search" type="search" placeholder={`Search ${projects.length} projects`} aria-label="Search your Hackatime projects" data-picker-search>
+                  {pk.rows.length > 6 && (
+                    <input class="picker-search" type="search" placeholder={`Search ${pk.rows.length} ${pk.noun}`} aria-label={pk.search} data-picker-search>
                   )}
+                  {pk.cards ? (
+                    /* Lapse timelapses: a card each (its thumbnail, length and
+                       when it was recorded); the whole card is the checkbox */
+                    <ul class="picker-list picker-cards">
+                      {pk.rows.map((r) => (
+                        <li>
+                          <label class="tl-card">
+                            <input class="tl-check" type="checkbox" name={pk.field} value={r.value} checked={pk.picked(r)} data-seconds={r.seconds} data-name={r.name}>
+                            <span class="tl-thumb">
+                              {r.thumbnailUrl
+                                ? <img src={r.thumbnailUrl} alt="" loading="lazy">
+                                : <span class="tl-thumb-empty">{r.processing ? 'Processing…' : 'No preview'}</span>}
+                              {/* opens it on Lapse; clicking the link doesn't pick the card */}
+                              {!r.processing && (
+                                <a class="tl-play" href={r.href} target="_blank" rel="noopener" aria-label={`Watch "${r.name}" on Lapse`}>
+                                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+                                </a>
+                              )}
+                              <span class="tl-duration">{formatDuration(r.seconds)}</span>
+                              <span class="tl-tick" aria-hidden="true"></span>
+                            </span>
+                            <span class="tl-body">
+                              <span class="tl-name" title={r.name}>{r.name}</span>
+                              <span class="tl-meta">
+                                <span>{ago(r.lastActive)}</span>
+                                {r.processing && <span>Processing</span>}
+                              </span>
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                      <li class="picker-empty" hidden>Nothing matches that.</li>
+                    </ul>
+                  ) : (
                   <ul class="picker-list">
-                    {projects.map((p) => (
+                    {pk.rows.map((r) => (
                       <li>
-                        <label class:list={['picker-row', { 'is-used': used.has(p.name) }]}>
-                          <input type="checkbox" name="hackatimeProjects" value={p.name} checked={picked(p)} disabled={used.has(p.name)} data-seconds={p.seconds}>
-                          <span class="picker-name" title={p.name}>{p.name}</span>
-                          {used.has(p.name)
-                            ? <span class="picker-time">sent with day {used.get(p.name)}</span>
-                            : p.seconds
-                              ? <span class="picker-time is-today">{formatDuration(p.seconds)} today</span>
-                              : <span class="picker-time">{ago(p.lastActive)}</span>}
+                        <label class:list={['picker-row', { 'is-used': used.has(r.value) }]}>
+                          <input type="checkbox" name={pk.field} value={r.value} checked={pk.picked(r)} disabled={used.has(r.value)} data-seconds={r.seconds} data-name={r.name}>
+                          <span class="picker-name" title={r.name}>{r.name}</span>
+                          {used.has(r.value)
+                            ? <span class="picker-time">sent with day {used.get(r.value)}</span>
+                            : r.seconds
+                              ? <span class="picker-time is-today">{formatDuration(r.seconds)} today</span>
+                              : <span class="picker-time">{ago(r.lastActive)}</span>}
                         </label>
                       </li>
                     ))}
                     <li class="picker-empty" hidden>Nothing matches that.</li>
                   </ul>
+                  )}
                   <p class="picker-total" aria-live="polite">
-                    <span><strong data-picker-total>{formatDuration(pickedSeconds)}</strong> today in what you picked</span>
+                    <span><strong data-picker-total>{formatDuration(pk.seconds)}</strong> {pk.today ? 'today ' : ''}in what you picked</span>
                     <span class="picker-need">{skipTime ? 'no minimum' : `${HACKATIME_MIN_MINUTES}m minimum`}</span>
                   </p>
                 </div>
               ) : (
-                asks.lapse
-                  ? <p class="submit-note">No Lapse recordings yet: record your work with <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> (it sends your time to Hackatime), then come back here.</p>
+                pk.error
+                  ? <p class="submit-note">{pk.error}</p>
+                  : pk.empty === 'timelapses'
+                  ? <p class="submit-note">No Lapse timelapses to send yet (ones already sent with another day aren't listed): record your work with <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> and publish it, then press Refresh.</p>
+                  : pk.empty === 'recordings'
+                  ? <p class="submit-note">No Lapse recordings to send yet (ones already sent with another day aren't listed): record your work with <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> (it sends your time to Hackatime), then come back here.</p>
                   : <p class="submit-note">No Hackatime projects with time since 13 December yet: set up <a href="https://hackatime.hackclub.com" target="_blank" rel="noopener">Hackatime</a> and start coding!</p>
               )}
+              </div>
+              ))}
               </div>
               <span class="upload-status" aria-live="polite" data-picker-status></span>
             </fieldset>
@@ -666,8 +827,9 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
   // The Hackatime picker: search by name, and add up today's time in the
   // ticked projects as you tick them
   function setUpPicker(form: HTMLFormElement) {
-    const picker = form.querySelector<HTMLElement>('[data-picker]');
-    if (!picker) return;
+    form.querySelectorAll<HTMLElement>('[data-picker]').forEach(setUpOnePicker);
+  }
+  function setUpOnePicker(picker: HTMLElement) {
     const boxes = [...picker.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     const total = picker.querySelector<HTMLElement>('[data-picker-total]')!;
     const min = Number(picker.dataset.min);
@@ -686,7 +848,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
       const needle = search.value.trim().toLowerCase();
       let shown = 0;
       for (const b of boxes) {
-        const hit = !needle || b.value.toLowerCase().includes(needle);
+        const hit = !needle || (b.dataset.name ?? b.value).toLowerCase().includes(needle);
         b.closest('li')!.hidden = !hit;
         if (hit) shown++;
       }
@@ -721,18 +883,20 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         if (fresh.dataset.error) throw new Error(fresh.dataset.error);
 
         // keep what you'd done: ticks (if there was a list), search, scroll
-        const oldBoxes = [...slot.querySelectorAll<HTMLInputElement>('input[name="hackatimeProjects"]')];
-        const ticked = new Set(oldBoxes.filter((b) => b.checked).map((b) => b.value));
-        const search = slot.querySelector<HTMLInputElement>('[data-picker-search]')?.value ?? '';
-        const scroll = slot.querySelector('.picker-list')?.scrollTop ?? 0;
+        const oldBoxes = [...slot.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+        const ticked = new Set(oldBoxes.filter((b) => b.checked).map((b) => `${b.name}=${b.value}`));
+        const shown = '[data-picker-mode]:not([hidden]) ';
+        const search = slot.querySelector<HTMLInputElement>(`${shown}[data-picker-search]`)?.value ?? '';
+        const scroll = slot.querySelector(`${shown}.picker-list`)?.scrollTop ?? 0;
         if (oldBoxes.length) {
-          fresh.querySelectorAll<HTMLInputElement>('input[name="hackatimeProjects"]').forEach((b) => { b.checked = !b.disabled && ticked.has(b.value); });
+          fresh.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => { b.checked = !b.disabled && ticked.has(`${b.name}=${b.value}`); });
         }
         slot.replaceChildren(...[...fresh.childNodes].map((n) => document.importNode(n, true)));
         setUpPicker(form);
-        const newSearch = slot.querySelector<HTMLInputElement>('[data-picker-search]');
+        showLapseMode(form);   // the fresh copy shows the page's first choice
+        const newSearch = slot.querySelector<HTMLInputElement>(`${shown}[data-picker-search]`);
         if (newSearch && search) { newSearch.value = search; newSearch.dispatchEvent(new Event('input')); }
-        const list = slot.querySelector('.picker-list');
+        const list = slot.querySelector(`${shown}.picker-list`);
         if (list) list.scrollTop = scroll;
 
         label.textContent = 'Updated';
@@ -746,6 +910,29 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         button.classList.remove('is-loading');
       }
     });
+  }
+
+  // Hardware missions with the Lapse API: "Choose by project" / "Choose by
+  // timelapse" swaps which picker shows; the hidden lapseMode field tells the
+  // server which one to count (the other's ticks are ignored)
+  function showLapseMode(form: HTMLFormElement) {
+    const field = form.querySelector<HTMLInputElement>('[data-lapse-mode]');
+    if (!field) return;
+    const mode = field.value === 'projects' ? 'projects' : 'timelapses';
+    form.querySelectorAll<HTMLElement>('[data-picker-mode]').forEach((el) => { el.hidden = el.dataset.pickerMode !== mode; });
+    form.querySelectorAll<HTMLElement>('[data-mode-label]').forEach((el) => { el.hidden = el.dataset.modeLabel !== mode; });
+  }
+  function setUpLapseMode(form: HTMLFormElement) {
+    const field = form.querySelector<HTMLInputElement>('[data-lapse-mode]');
+    const toggle = form.querySelector<HTMLButtonElement>('[data-lapse-mode-toggle]');
+    if (!field || !toggle) return;
+    toggle.addEventListener('click', () => {
+      field.value = field.value === 'projects' ? 'timelapses' : 'projects';
+      showLapseMode(form);
+    });
+    // filled back in after sharing an address (setUpAddress)
+    field.addEventListener('change', () => showLapseMode(form));
+    showLapseMode(form);
   }
 
   // The screenshot: as soon as one is picked, upload it straight to storage,
@@ -826,6 +1013,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     if (form) setUpSource(form);
     if (form) setUpPicker(form);
     if (form) setUpPickerRefresh(form);
+    if (form) setUpLapseMode(form);
     const file = form?.querySelector<HTMLInputElement>('[data-screenshot]');
     const drop = form?.querySelector<HTMLElement>('.submit-drop');
     const preview = drop?.querySelector('img');

@@ -170,6 +170,19 @@ export const submissions = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** hardware missions with LAPSE_PROGRAM_KEY set: the Lapse timelapses
+     *  picked (their IDs), whose durations are the time (src/lib/lapse.ts) */
+    lapseTimelapses: text('lapse_timelapses')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** ...and the Hackatime projects Lapse synced those timelapses to, so
+     *  they can't be sent with another day's mission either (not sent to
+     *  Ari: the timelapses' time goes as program time) */
+    lapseHackatimeProjects: text('lapse_hackatime_projects')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     /** coding time in those projects inside the mission's window, at submit time */
     hackatimeSeconds: integer('hackatime_seconds').notNull(),
     /** sent without the time check, because an admin waived it for them
@@ -243,6 +256,8 @@ export interface SubmissionDraftFields {
   screenshotUrl: string;
   description: string;
   hackatimeProjects: string[];
+  /** hardware missions: the Lapse timelapses picked */
+  lapseTimelapses?: string[];
   guideFeedback: string | null;
   twist: string | null;
   guideTrack?: string | null;

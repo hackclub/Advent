@@ -6,6 +6,7 @@ import Admin from '../../../layouts/Admin.astro';
 import AriAction from '../../../components/AriAction.astro';
 import { db, missions, modelFiles, submissions, users } from '../../../db';
 import { formatDuration } from '../../../lib/hackatime';
+import { timelapseUrl } from '../../../lib/lapse';
 import { ariState, formatEt, handleAriAction, STATUS_LABEL } from '../../../lib/adminData';
 import { ariUrl } from '../../../lib/ari';
 
@@ -140,6 +141,7 @@ const ariHref = s.ariId ? ariUrl(s.ariId) : null;
           <dt>Time</dt><dd><strong>{formatDuration(s.hackatimeSeconds)}</strong></dd>
           {s.timeWaiver && <Fragment><dt>Waived</dt><dd>Time check waived: {s.timeWaiver}</dd></Fragment>}
           <dt>Projects</dt><dd>{s.hackatimeProjects.join(', ')}</dd>
+          {s.lapseTimelapses.length > 0 && <Fragment><dt>Timelapses</dt><dd>{s.lapseTimelapses.map((id) => <div><a href={timelapseUrl(id)} target="_blank" rel="noopener">{timelapseUrl(id)}</a></div>)}</dd></Fragment>}
           <dt>Window</dt><dd>{formatEt(s.windowStart)} – {formatEt(s.windowEnd)}</dd>
           <dt>Sent</dt><dd>{formatEt(s.submittedAt)}</dd>
         </dl>
