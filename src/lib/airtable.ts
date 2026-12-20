@@ -310,23 +310,69 @@ async function airtable(method: string, path: string, body: object): Promise<unk
   }
 }
 
-type DayTable = { id: string; fields: string[] };
+/** A day's table as it was last made or changed: its name, the fields the
+ *  sync writes, and every field it has made (reviewer ones too). */
+type DayTable = { id: string; name?: string; fields: string[]; made?: string[] };
 const tableKey = (day: number) => `airtable_table:${day}`;
+const tableName = (m: MissionKind) => `Day ${m.day}${m.title ? ` · ${m.title}` : ''}`.slice(0, 80);
+const synced = (fields: FieldSpec[]) => fields.filter((f) => !REVIEWER_DESCRIPTION.test(f.description ?? '')).map((f) => f.name);
+const TABLE_DESCRIPTION = (day: number) =>
+  `Day ${day}'s submissions, one per person, kept in step by advent.hackclub.com every 5 minutes. Fields whose description starts "Reviewer:", and any you add, are never written by the sync. Don't rename the others.`;
 
-/** The day's table, made the first time it's needed. */
+/** The day's table, kept in step with its mission: made the first time
+ *  it's needed, renamed when the mission's title changes, and given any
+ *  field the mission now needs (say, after "ask for their twist" is turned
+ *  on). Fields it no longer needs stay: Airtable's API can't remove fields.
+ *  A table deleted in Airtable is made again. */
 async function dayTable(m: MissionKind): Promise<DayTable> {
+  const specs = tableFields(m);
+  const name = tableName(m);
   const saved = await getSetting(tableKey(m.day));
-  if (saved) return JSON.parse(saved) as DayTable;
-  const fields = tableFields(m);
-  const name = `Day ${m.day}${m.title ? ` · ${m.title}` : ''}`.slice(0, 80);
-  const created = (await airtable('POST', `meta/bases/${AIRTABLE_BASE_ID}/tables`, {
-    name,
-    description: `Day ${m.day}'s submissions, one per person, kept in step by advent.hackclub.com every 5 minutes. Fields whose description starts "Reviewer:", and any you add, are never written by the sync.`,
-    fields,
-  })) as { id: string };
-  const table = { id: created.id, fields: fields.filter((f) => !REVIEWER_DESCRIPTION.test(f.description ?? '')).map((f) => f.name) };
-  await setSetting(tableKey(m.day), JSON.stringify(table));
-  await sleep(PAUSE);
+  let table = saved ? (JSON.parse(saved) as DayTable) : null;
+
+  if (table && table.name !== name) {
+    try {
+      await airtable('PATCH', `meta/bases/${AIRTABLE_BASE_ID}/tables/${table.id}`, { name });
+      table = { ...table, name };
+      await setSetting(tableKey(m.day), JSON.stringify(table));
+    } catch (error) {
+      // deleted in Airtable: make it again below
+      if (!/failed: (403|404)/.test(String(error))) throw error;
+      table = null;
+    }
+    await sleep(PAUSE);
+  }
+
+  if (!table) {
+    const created = (await airtable('POST', `meta/bases/${AIRTABLE_BASE_ID}/tables`, {
+      name,
+      description: TABLE_DESCRIPTION(m.day),
+      fields: specs,
+    })) as { id: string };
+    table = { id: created.id, name, fields: synced(specs), made: specs.map((f) => f.name) };
+    await setSetting(tableKey(m.day), JSON.stringify(table));
+    await sleep(PAUSE);
+    return table;
+  }
+
+  // tables made before `made` was kept had every field of their spec then
+  const made = new Set(table.made ?? [...table.fields, ...specs.filter((f) => !table!.fields.includes(f.name) && REVIEWER_DESCRIPTION.test(f.description ?? '')).map((f) => f.name)]);
+  const missing = specs.filter((f) => !made.has(f.name));
+  for (const field of missing) {
+    try {
+      await airtable('POST', `meta/bases/${AIRTABLE_BASE_ID}/tables/${table.id}/fields`, field);
+    } catch (error) {
+      // someone already made a field with that name: use theirs
+      if (!/failed: 422 .*DUPLICATE/.test(String(error))) throw error;
+    }
+    made.add(field.name);
+    await sleep(PAUSE);
+  }
+  const fields = [...new Set([...table.fields, ...synced(missing)])];
+  if (missing.length || !table.made) {
+    table = { ...table, fields, made: [...made] };
+    await setSetting(tableKey(m.day), JSON.stringify(table));
+  }
   return table;
 }
 
@@ -520,6 +566,10 @@ export async function syncSubmissions(): Promise<number> {
         performUpsert: { fieldsToMergeOn: ['Submission Key'] },
         records: batch.map((c) => ({ fields: c.fields })),
         typecast: true,
+      }).catch(async (error) => {
+        // the table was deleted in Airtable: it's made again next time
+        if (/failed: (403|404)/.test(String(error))) await setSetting(tableKey(day), '');
+        throw error;
       })) as { records: { id: string; fields: Row }[] };
       for (const record of records) {
         const c = batch.find((b) => b.key === record.fields['Submission Key']);
