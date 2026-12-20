@@ -12,8 +12,17 @@ const { playlist } = Astro.props;
 ---
 <div class="player" transition:persist="music-player" data-playlist={playlist}>
   <span class="player-tag">NOW PLAYING</span>
-  <p class="player-track">{playlist ? 'Advent radio' : 'No music yet'}</p>
-  <p class="player-artist">{playlist ? 'Press play!' : 'Check back soon'}</p>
+  <div class="player-now">
+    <!-- the song's album art (its YouTube thumbnail); a music note until then -->
+    <div class="player-art">
+      <svg viewBox="0 0 20 22" aria-hidden="true"><path d="M7 3L19 0V15.5A3.5 3 0 1 1 17 12.8V4.5L9 6.5V18.5A3.5 3 0 1 1 7 15.8Z"/></svg>
+      <img alt="" hidden>
+    </div>
+    <div class="player-text">
+      <p class="player-track">{playlist ? 'Advent radio' : 'No music yet'}</p>
+      <p class="player-artist">{playlist ? 'Press play!' : 'Check back soon'}</p>
+    </div>
+  </div>
   <!-- how far through the song: click or drag it to jump -->
   <div class="player-bar" data-player-seek role="slider" aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex={playlist ? 0 : -1}><span style="width: 0%"></span></div>
   <div class="player-controls">

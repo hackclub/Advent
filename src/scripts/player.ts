@@ -35,6 +35,7 @@ if (root && playlist && !root.dataset.ready) {
 
   const track = root.querySelector<HTMLElement>('.player-track')!;
   const artist = root.querySelector<HTMLElement>('.player-artist')!;
+  const art = root.querySelector<HTMLImageElement>('.player-art img')!;
   const seekBar = root.querySelector<HTMLElement>('[data-player-seek]')!;
   const bar = seekBar.querySelector<HTMLElement>('span')!;
   const volumeRow = root.querySelector<HTMLElement>('.player-volume')!;
@@ -186,6 +187,24 @@ if (root && playlist && !root.dataset.ready) {
     return loading;
   }
 
+  // the album art: the song's YouTube thumbnail (for YouTube Music songs it's
+  // the album cover). The old one stays until the new one has loaded, and the
+  // music note shows if there isn't one.
+  function showArt(id: string | undefined) {
+    if (!id || id === art.dataset.video) return;
+    art.dataset.video = id;
+    const next = new Image();
+    next.onload = () => {
+      if (art.dataset.video !== id) return; // the song changed again meanwhile
+      art.src = next.src;
+      art.hidden = false;
+    };
+    next.onerror = () => {
+      if (art.dataset.video === id) art.hidden = true;
+    };
+    next.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  }
+
   // show the current song, play/pause icon and progress
   function update() {
     if (!player) return;
@@ -199,6 +218,7 @@ if (root && playlist && !root.dataset.ready) {
       track.textContent = data.title;
       artist.textContent = data.author.replace(/ - Topic$/, '');
     }
+    showArt(data?.video_id);
 
     const duration = player.getDuration();
     if (!seeking) {

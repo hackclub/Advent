@@ -399,8 +399,41 @@ body.platform {
   font-weight: 700;
 }
 
+/* the album art on the left, the song name and artist beside it */
+.player-now {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  margin-top: calc(12 * var(--u));
+  text-align: left;
+}
+.player-text { flex: 1; min-width: 0; }   /* min-width: so long names get "..." */
+.player-art {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(40 * var(--u));
+  height: calc(40 * var(--u));
+  overflow: hidden;
+  background: #e2a8a3;
+  border: calc(2 * var(--u)) solid #c83f34;
+  border-radius: 4px;
+}
+.player-art svg { height: calc(18 * var(--u)); width: auto; fill: #c83f34; }
+/* the thumbnail is 16:9 with the square album cover in the middle:
+   cropping it to a square leaves just the cover */
+.player-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.player-art img[hidden] { display: none; }
+
 .player-track {
-  margin: calc(14 * var(--u)) 0 0;
+  margin: 0;
   font-family: 'Tropikal', 'Tarif', Georgia, serif;
   font-size: calc(14 * var(--u));
   font-weight: 700;
