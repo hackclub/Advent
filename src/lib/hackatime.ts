@@ -86,6 +86,10 @@ async function accountId(slackId: string): Promise<number | null> {
   return id;
 }
 
+/** The person's numeric Hackatime user ID, when the admin API knows them
+ *  (null without the admin key), for Unified's "Submitter Hackatime ID". */
+export const hackatimeUserId = (slackId: string) => accountId(slackId);
+
 /** Epoch seconds, as the admin API takes them (start included, end not). */
 const epoch = (date: Date) => String(Math.floor(date.getTime() / 1000));
 

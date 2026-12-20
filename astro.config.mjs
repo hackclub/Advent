@@ -86,6 +86,9 @@ export default defineConfig({
       // it up (and in its sync settings)
       AIRTABLE_USERS_TABLE: envField.string({ ...secret, default: 'Users' }),
       AIRTABLE_USERS_SYNC_ID: envField.string({ ...secret, optional: true }),
+      // the Submissions table (an ordinary table, one record per person per
+      // day, for review): its name or id
+      AIRTABLE_SUBMISSIONS_TABLE: envField.string({ ...secret, default: 'Submissions' }),
 
       // S3-compatible bucket (Cloudflare R2) for every upload: screenshots and
       // CAD files. Uploads go through this server, so it can be private.
