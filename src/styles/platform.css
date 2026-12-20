@@ -1920,7 +1920,24 @@ body.platform-prizes .events { visibility: hidden; }
 
 /* ===== the submit page (/app/mission/3/submit) =====
    The same paper as the guide, with the form on it. */
-.mission-button[aria-disabled="true"] { opacity: 0.5; }   /* Submit, once shipping is closed */
+/* Submit, once shipping is closed ("Submissions closed"): no red, no
+   stripes, dark brown text on the page's beige so it can still be read
+   (about 9.7:1), and it may wrap onto two lines in the narrow column */
+.mission-button[aria-disabled="true"],
+.mission-actions .mission-button[aria-disabled="true"] {
+  background: rgb(255 250 243 / 0.55);
+  border: calc(2 * var(--u)) dashed #8a6f5c;
+  border-radius: 6px;
+  color: #4a3528;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.1;
+  height: auto;
+  min-height: calc(45 * var(--u));
+  padding: calc(6 * var(--u)) calc(12 * var(--u));
+  box-sizing: border-box;
+}
+.mission-actions .mission-button[aria-disabled="true"]:hover { text-decoration: none; box-shadow: none; }
 
 .submit-card { min-height: 0; color: #c83f34; }   /* the submit page keeps its red text */
 

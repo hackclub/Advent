@@ -58,8 +58,16 @@ const imageUrl = expertOr(mission.expertImageUrl, mission.imageUrl);
 // is only for someone already on the submit page)
 // (an admin's "late" waiver keeps them on for that person after it closes)
 const waiver = await findTimeWaiver(user.id, day);
-const submitOpen = ((state !== 'closed' || hasExtraGrace(window) || !!waiver?.late) && !canSubmit(user, mission, submission, waiver)) || !!submission;
+const cantSubmit = canSubmit(user, mission, submission, waiver);
+const submitOpen = ((state !== 'closed' || hasExtraGrace(window) || !!waiver?.late) && !cantSubmit) || !!submission;
 const submitHref = `/app/mission/${day}/submit`;
+// the greyed-out button says why: closed (or, for admins looking early,
+// not open yet), or "Can't submit" with the reason when you hover it
+// (no Slack ID, a banned account)
+const closedLabel =
+  state === 'upcoming' ? 'Not open yet'
+  : state === 'closed' || !mission.published || cantSubmit === 'This mission is closed.' ? 'Submissions closed'
+  : "Can't submit";
 
 // next to the day: "Shipped!" once you've sent your project; otherwise a
 // countdown to when shipping closes (or opens, for admins looking early),
@@ -164,9 +172,11 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
         <div class="mission-actions">
           {sections.length > 0 && <a class="mission-button" href="#guide-1" data-go="1">Start the Guide -&gt;</a>}
           {submitOpen ? (
-            <a class="mission-button outline" href={submitHref} data-cover>{submission ? 'Your project' : 'Submit'}</a>
+            // with no guide, Submit is the only button: the big striped one
+            // (dashed, its red text was lost on the red stripes)
+            <a class:list={['mission-button', { outline: sections.length > 0 }]} href={submitHref} data-cover>{submission ? 'Your project' : 'Submit'}</a>
           ) : (
-            <span class="mission-button outline" aria-disabled="true">Submit</span>
+            <span class="mission-button outline" aria-disabled="true" title={cantSubmit ?? undefined}>{closedLabel}</span>
           )}
         </div>
       </div>
