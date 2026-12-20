@@ -393,9 +393,10 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .guide-tools [aria-live] { flex-basis: 100%; }
 .admin textarea.guide-input { min-height: 520px; resize: vertical; line-height: 1.5; tab-size: 2; }
 
-/* Save, always in view at the bottom of the editor */
+/* Save, always in view at the bottom of the editor (floating 16 above
+   the window's edge, like the preview's gap at the top) */
 .save-bar {
-  position: sticky; bottom: 0; z-index: 3;
+  position: sticky; bottom: 16px; z-index: 3;
   display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap;
   padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 12px;
   background: var(--paper); box-shadow: 0 -6px 18px rgb(59 42 32 / 0.08);
