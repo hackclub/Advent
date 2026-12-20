@@ -502,13 +502,15 @@ export const prizes = pgTable('prizes', {
 export type Prize = typeof prizes.$inferSelect;
 
 /**
- * What was last sent to Airtable's Submissions table for each person's day
+ * What was last sent to Airtable for each person's day (each mission has its own table)
  * (src/lib/airtable.ts), so only changed submissions are sent again and a
  * screenshot is attached once rather than on every sync.
  */
 export const airtableSubmissions = pgTable('airtable_submissions', {
   /** "<user id>:<day>", the record's Submission Key in Airtable */
   key: text('key').primaryKey(),
+  /** the day's table it's in (one table per mission) */
+  tableId: text('table_id'),
   /** Airtable's record ID */
   recordId: text('record_id').notNull(),
   /** a hash of the fields last sent ('withdrawn' once marked Withdrawn) */

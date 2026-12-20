@@ -1,6 +1,6 @@
 // Copies every user to a Users table in Airtable, where staff look at
 // program data, every 5 minutes, the way Fallen does (AirtableUsers there),
-// and every submission to a Submissions table for review (further down).
+// and every submission to its mission's table for review (further down).
 //
 // The table is filled through Airtable's Sync API: each upload is the whole
 // table as CSV, and Airtable adds, updates and (with the table's default
@@ -15,16 +15,16 @@
 import {
   AIRTABLE_API_KEY,
   AIRTABLE_BASE_ID,
-  AIRTABLE_SUBMISSIONS_TABLE,
   AIRTABLE_USERS_SYNC_ID,
   AIRTABLE_USERS_TABLE,
 } from 'astro:env/server';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
-import { airtableSubmissions, clubMembers, clubs, db, missions, modelFiles, submissions, users } from '../db';
+import { airtableSubmissions, clubMembers, clubs, db, missions, modelFiles, submissions, users, type Mission } from '../db';
 import { ariUrl } from './ari';
 import { hackatimeUserId } from './hackatime';
 import { addressShared, fetchIdentity, type HcaIdentity } from './hca';
+import { getSetting, setSetting } from './settings';
 
 /** Airtable takes 10k rows and 2 MB per upload; anything bigger is refused
  *  here rather than half synced. */
@@ -158,19 +158,21 @@ export async function syncUsers(): Promise<number> {
   return rows.length;
 }
 
-// ---------- submissions, for review ----------
+// ---------- submissions, for review: a table per mission ----------
 //
-// The Submissions table is an ordinary table (not a Sync API one), because
-// reviewers write in it and it holds the screenshot as an attachment: one
-// record per person per day, with what Unified YSWS needs (field names are
-// Unified's). The sync only writes the fields below; the reviewer's ones
-// (Override Hours Spent, the justification fields...) are never touched.
-// Records are matched on Submission Key ("<user id>:<day>"), so sending a day
-// again after Undo ship updates the same record. A submission taken back is
-// marked Withdrawn rather than deleted, keeping anything a reviewer wrote.
-// What was last sent is kept in airtable_submissions, so each sync sends
-// only what changed. The address (and name, and birthday when Hack Club Auth
-// gives it) is read from Hack Club Auth with the person's own token.
+// Each mission's submissions go in its own ordinary table ("Day 7 · ..."),
+// made here the first time that day has a submission, with only the fields
+// that kind of mission needs (bot fields for Slack bot days, CAD files for CAD
+// days...). Reviewers write in these tables and can add their own fields
+// (checkboxes for a mission's checks): the sync only writes the fields it
+// made, never those, nor the reviewer fields below. One record per person,
+// matched on Submission Key ("<user id>:<day>"), so sending a day again after
+// Undo ship updates the same record; one taken back is marked Withdrawn, not
+// deleted. airtable_submissions keeps what was last sent, so each sync sends
+// only what changed and a screenshot is attached once. Each table's id and
+// field names are kept in settings (airtable_table:<day>). The address (and
+// name, and birthday when Hack Club Auth gives it) is read from Hack Club
+// Auth with the person's own token.
 
 const SITE = 'https://advent.hackclub.com';
 const STATUS = { in_review: 'In Review', changes: 'Changes Requested', approved: 'Approved', rejected: 'Rejected' } as const;
@@ -183,6 +185,152 @@ const hours = (seconds: number) => Math.round((seconds / 3600) * 100) / 100;
 const usDate = (date: Date) =>
   date.toLocaleDateString('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric' });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---- the tables' fields ----
+
+type FieldSpec = { name: string; type: string; description?: string; options?: Record<string, unknown> };
+type MissionKind = Pick<Mission, 'day' | 'title' | 'cad' | 'game' | 'hardware' | 'slackBot' | 'askTwist' | 'expertGuide'>;
+
+const text = (name: string, description?: string): FieldSpec => ({ name, type: 'singleLineText', description });
+const long = (name: string, description?: string): FieldSpec => ({ name, type: 'multilineText', description });
+const link = (name: string, description?: string): FieldSpec => ({ name, type: 'url', description });
+const check = (name: string, description?: string): FieldSpec => ({
+  name,
+  type: 'checkbox',
+  description,
+  options: { icon: 'check', color: 'greenBright' },
+});
+const number = (name: string, description?: string): FieldSpec => ({ name, type: 'number', description, options: { precision: 2 } });
+const when = (name: string, description?: string): FieldSpec => ({
+  name,
+  type: 'dateTime',
+  description,
+  options: { dateFormat: { name: 'iso' }, timeFormat: { name: '24hour' }, timeZone: 'America/New_York' },
+});
+const reviewer = (spec: FieldSpec): FieldSpec => ({ ...spec, description: `Reviewer: ${spec.description ?? 'filled in when reviewing'}` });
+
+/** The table's fields, in the order the default view shows them. Reviewer
+ *  fields are made but never written by the sync. */
+function tableFields(m: MissionKind): FieldSpec[] {
+  return [
+    text('Name', 'The submitter'),
+    {
+      name: 'Status',
+      type: 'singleSelect',
+      description: "Advent's status (set by the sync). Withdrawn: they took it back with Undo ship.",
+      options: {
+        choices: [
+          { name: 'In Review', color: 'yellowLight2' },
+          { name: 'Changes Requested', color: 'orangeLight2' },
+          { name: 'Approved', color: 'greenLight2' },
+          { name: 'Rejected', color: 'redLight2' },
+          { name: 'Withdrawn', color: 'grayLight2' },
+        ],
+      },
+    },
+    { name: 'Screenshot', type: 'multipleAttachments' },
+    link('Code URL', m.cad ? 'The design, served as a git repo by Advent' : 'The repo'),
+    link('Playable URL', m.cad ? 'The design (Printables/Onshape)' : m.hardware ? 'The repo (hardware has no demo)' : m.slackBot ? "The bot's Slack channel" : undefined),
+    long('Description'),
+    ...(m.askTwist ? [long('What They Made Their Own')] : []),
+    ...(m.expertGuide ? [text('Guide Track', 'Beginner, expert, or what they did instead')] : []),
+    ...(m.slackBot
+      ? [link('Bot Link'), long('Bot Features'), check('On Nest'), long('Feature Check', 'What the automatic checker said at submit time')]
+      : []),
+    ...(m.cad ? [long('Onshape Links'), long('CAD Files')] : []),
+    number('Hours Tracked', m.hardware ? 'Lapse time in the 24 hours, at submit time' : 'Hackatime time in the 24 hours, at submit time'),
+    long('Hackatime Project Name(s) and Date Range(s)'),
+    text('Submitter Hackatime ID'),
+    long('Time Waiver', 'Why an admin let them skip the time check or send late'),
+    reviewer(number('Override Hours Spent', 'the approved hours')),
+    reviewer(long('Specific Technical Features')),
+    reviewer(long('Deflation Justification', 'when hours were cut from what was tracked')),
+    ...(m.hardware ? [reviewer(long('Lapse Link(s)', 'comma-separated'))] : []),
+    reviewer(long('Alternate Tracking Method', "when hours didn't come from Hackatime/Lapse (a time waiver)")),
+    reviewer(long('Additional Justification')),
+    text('First Name'),
+    text('Last Name'),
+    { name: 'Email', type: 'email' },
+    { name: 'Birthday', type: 'date', options: { dateFormat: { name: 'iso' } } },
+    text('Address (Line 1)'),
+    text('Address (Line 2)'),
+    text('City'),
+    text('State / Province'),
+    text('Country'),
+    text('ZIP / Postal Code'),
+    text('Slack ID'),
+    text('GitHub Username'),
+    text('Club'),
+    {
+      name: 'Verification Status',
+      type: 'singleSelect',
+      options: {
+        choices: [
+          { name: 'verified', color: 'greenLight2' },
+          { name: 'pending', color: 'yellowLight2' },
+          { name: 'needs_submission', color: 'orangeLight2' },
+          { name: 'ineligible', color: 'redLight2' },
+        ],
+      },
+    },
+    check('YSWS Eligible'),
+    { name: 'Banned', type: 'checkbox', options: { icon: 'xCheckbox', color: 'redBright' } },
+    text('Timezone'),
+    long('Guide Feedback'),
+    long('Review Note', "The reviewer's note to the participant, from Advent/Ari"),
+    when('Submitted At'),
+    when('Reviewed At'),
+    link('Advent Admin'),
+    link('Ari Review'),
+    text('Submission ID'),
+    text('User ID'),
+    text('Submission Key', "<user id>:<day>, what the sync matches records on. Don't edit."),
+  ];
+}
+
+const REVIEWER_DESCRIPTION = /^Reviewer:/;
+
+async function airtable(method: string, path: string, body: object): Promise<unknown> {
+  const url = `https://api.airtable.com/v0/${path}`;
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${AIRTABLE_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    }).catch((error) => error as Error);
+    // too many requests (or no answer): wait and send it again
+    if ((res instanceof Error || res.status === 429 || res.status >= 500) && attempt < 4) {
+      await sleep(attempt * 30_000);
+      continue;
+    }
+    if (res instanceof Error) throw res;
+    if (!res.ok) throw new Error(`Airtable ${method} ${path} failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    return res.json();
+  }
+}
+
+type DayTable = { id: string; fields: string[] };
+const tableKey = (day: number) => `airtable_table:${day}`;
+
+/** The day's table, made the first time it's needed. */
+async function dayTable(m: MissionKind): Promise<DayTable> {
+  const saved = await getSetting(tableKey(m.day));
+  if (saved) return JSON.parse(saved) as DayTable;
+  const fields = tableFields(m);
+  const name = `Day ${m.day}${m.title ? ` · ${m.title}` : ''}`.slice(0, 80);
+  const created = (await airtable('POST', `meta/bases/${AIRTABLE_BASE_ID}/tables`, {
+    name,
+    description: `Day ${m.day}'s submissions, one per person, kept in step by advent.hackclub.com every 5 minutes. Fields whose description starts "Reviewer:", and any you add, are never written by the sync.`,
+    fields,
+  })) as { id: string };
+  const table = { id: created.id, fields: fields.filter((f) => !REVIEWER_DESCRIPTION.test(f.description ?? '')).map((f) => f.name) };
+  await setSetting(tableKey(m.day), JSON.stringify(table));
+  await sleep(PAUSE);
+  return table;
+}
+
+// ---- the people ----
 
 /** Hack Club Auth identities by user id: null when their token no longer
  *  works. Kept a few hours, on globalThis so the dev server's reloads keep it. */
@@ -221,14 +369,14 @@ async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promis
   );
 }
 
-function missionType(m: { cad: boolean; game: boolean; hardware: boolean; slackBot: boolean }) {
-  return m.cad ? 'CAD' : m.hardware ? 'Hardware' : m.slackBot ? 'Slack Bot' : m.game ? 'Game' : 'Software';
-}
+// ---- the records ----
 
-/** Every submission as the Submissions table's fields (no Screenshot: that's
- *  attached separately), keyed on Submission Key. Submissions whose person
- *  couldn't be looked up right now are left out. */
-export async function submissionRows(): Promise<Map<string, { fields: Row; screenshot: string | null }>> {
+type SubmissionRow = { mission: MissionKind; fields: Row; screenshot: string | null };
+
+/** Every submission's fields (no Screenshot: that's attached separately),
+ *  keyed on Submission Key. Submissions whose person couldn't be looked up
+ *  right now are left out. */
+export async function submissionRows(): Promise<Map<string, SubmissionRow>> {
   const rows = await db
     .select({ s: submissions, u: users, m: missions })
     .from(submissions)
@@ -262,49 +410,44 @@ export async function submissionRows(): Promise<Map<string, { fields: Row; scree
     hackatime.set(u.id, u.slackId ? await hackatimeUserId(u.slackId).catch(() => undefined) : null);
   });
 
-  const out = new Map<string, { fields: Row; screenshot: string | null }>();
+  const out = new Map<string, SubmissionRow>();
   for (const { s, u, m } of rows) {
     const who = identity.get(u.id);
     const htId = hackatime.get(u.id);
     if (who === undefined || htId === undefined) continue; // try again next time
     const address = who?.addresses?.find((a) => a.primary) ?? who?.addresses?.[0];
     const [first, ...rest] = (u.name ?? '').trim().split(/\s+/);
-    const firstName = who?.first_name ?? address?.first_name ?? first ?? null;
+    const firstName = who?.first_name ?? address?.first_name ?? (first || null);
     const lastName = who?.last_name ?? address?.last_name ?? (rest.join(' ') || null);
     const birthday = (who as { birthday?: string } | null)?.birthday ?? null;
-    const lastDay = new Date(s.windowEnd.getTime() - 1);
-    const range = `${usDate(s.windowStart)}-${usDate(lastDay)}`;
-    // the same links Ari is given: CAD designs are served as a git repo here,
-    // the design's own page is what can be looked at; hardware has no demo
-    const codeUrl = m.cad ? `${SITE}/git/${s.id}.git` : s.codeUrl;
-    const playableUrl = m.cad || m.hardware ? s.codeUrl : s.demoUrl;
-    const check = s.featureCheck;
+    const range = `${usDate(s.windowStart)}-${usDate(new Date(s.windowEnd.getTime() - 1))}`;
+    const fc = s.featureCheck;
 
     out.set(`${u.id}:${s.day}`, {
+      mission: m,
       screenshot: absolute(s.screenshotUrl),
       fields: {
-        Project: `Day ${s.day} · ${[firstName, lastName].filter(Boolean).join(' ') || u.email || u.id}`,
+        Name: [firstName, lastName].filter(Boolean).join(' ') || u.name || u.email || u.id,
         Status: STATUS[s.status],
-        Day: s.day,
-        Mission: m.title,
-        'Mission Type': missionType(m),
-        'Code URL': codeUrl,
-        'Playable URL': playableUrl,
+        // the same links Ari is given: a CAD design is served as a git repo
+        // here and its own page is what can be looked at; hardware has no demo
+        'Code URL': m.cad ? `${SITE}/git/${s.id}.git` : s.codeUrl,
+        'Playable URL': m.cad || m.hardware ? s.codeUrl : s.demoUrl,
         Description: s.description,
+        'What They Made Their Own': s.twist,
+        'Guide Track': s.guideTrack,
+        'Bot Link': s.botLink,
+        'Bot Features': s.botFeatures,
+        'On Nest': Boolean(s.onNest),
+        'Feature Check': fc
+          ? [`${fc.status}: ${fc.reason}`, ...(fc.features ?? []).map((f) => `${f.confirmed ? '✓' : '✗'} ${f.name} (${f.file})`)].join('\n')
+          : null,
+        'Onshape Links': s.sourceUrls.join('\n') || null,
+        'CAD Files': filesOf.get(s.id)?.join('\n') ?? null,
         'Hours Tracked': hours(s.hackatimeSeconds),
         'Hackatime Project Name(s) and Date Range(s)': s.hackatimeProjects.map((p) => `${p} ${range}`).join(', ') || null,
         'Submitter Hackatime ID': htId == null ? null : String(htId),
         'Time Waiver': s.timeWaiver,
-        'Guide Track': s.guideTrack,
-        'What They Made Their Own': s.twist,
-        'Onshape Links': s.sourceUrls.join('\n') || null,
-        'CAD Files': filesOf.get(s.id)?.join('\n') ?? null,
-        'Bot Link': s.botLink,
-        'Bot Features': s.botFeatures,
-        'On Nest': Boolean(s.onNest),
-        'Feature Check': check
-          ? [`${check.status}: ${check.reason}`, ...(check.features ?? []).map((f) => `${f.confirmed ? '✓' : '✗'} ${f.name} (${f.file})`)].join('\n')
-          : null,
         'First Name': firstName,
         'Last Name': lastName,
         Email: u.email,
@@ -326,8 +469,6 @@ export async function submissionRows(): Promise<Map<string, { fields: Row; scree
         'Review Note': s.reviewNote,
         'Submitted At': iso(s.submittedAt),
         'Reviewed At': iso(s.reviewedAt),
-        'Window Start': iso(s.windowStart),
-        'Window End': iso(s.windowEnd),
         'Advent Admin': `${SITE}/admin/submissions/${s.id}`,
         'Ari Review': s.ariId ? ariUrl(s.ariId) : null,
         'Submission ID': s.id,
@@ -339,72 +480,77 @@ export async function submissionRows(): Promise<Map<string, { fields: Row; scree
   return out;
 }
 
-/** One request to the Submissions table (PATCH: update or upsert). */
-async function patchSubmissions(body: object): Promise<{ id: string; fields: Row }[]> {
-  const url = `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(AIRTABLE_SUBMISSIONS_TABLE)}`;
-  for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${AIRTABLE_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, typecast: true }),
-      signal: AbortSignal.timeout(60_000),
-    }).catch((error) => error as Error);
-    // too many requests (or no answer): wait and send it again
-    if ((res instanceof Error || res.status === 429 || res.status >= 500) && attempt < 4) {
-      await sleep(attempt * 30_000);
-      continue;
-    }
-    if (res instanceof Error) throw res;
-    if (!res.ok) throw new Error(`Airtable submissions sync failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
-    return ((await res.json()) as { records: { id: string; fields: Row }[] }).records;
-  }
-}
-
-/** Sends the submissions that changed since the last sync. Returns how many went. */
+/** Sends the submissions that changed since the last sync, each to its
+ *  day's table. Returns how many went. */
 export async function syncSubmissions(): Promise<number> {
   const current = await submissionRows();
   const sent = new Map((await db.select().from(airtableSubmissions)).map((r) => [r.key, r]));
 
-  const changed: { key: string; fields: Row; hash: string; screenshot: string | null }[] = [];
+  const tables = new Map<number, DayTable>();
+  for (const row of current.values()) {
+    if (!tables.has(row.mission.day)) tables.set(row.mission.day, await dayTable(row.mission));
+  }
+
+  const changed = new Map<number, { key: string; fields: Row; hash: string; screenshot: string | null }[]>();
   for (const [key, row] of current) {
-    const hash = createHash('sha256').update(JSON.stringify([row.fields, row.screenshot])).digest('base64url');
+    const table = tables.get(row.mission.day)!;
+    // only the fields this day's table has (the screenshot is attached below)
+    const fields: Row = Object.fromEntries(
+      table.fields.filter((name) => name !== 'Screenshot').map((name) => [name, row.fields[name] ?? null]),
+    );
+    const hash = createHash('sha256').update(JSON.stringify([fields, row.screenshot])).digest('base64url');
     const before = sent.get(key);
-    if (before?.hash === hash) continue;
-    const fields = { ...row.fields };
+    const sameTable = before?.tableId === table.id;
+    if (sameTable && before.hash === hash) continue;
     // attached only when it's new: Airtable copies the file each time
-    if (row.screenshot && row.screenshot !== before?.screenshotUrl) fields.Screenshot = [{ url: row.screenshot }] as never;
-    changed.push({ key, fields, hash, screenshot: row.screenshot });
+    if (row.screenshot && !(sameTable && row.screenshot === before.screenshotUrl)) fields.Screenshot = [{ url: row.screenshot }] as never;
+    const list = changed.get(row.mission.day) ?? [];
+    list.push({ key, fields, hash, screenshot: row.screenshot });
+    changed.set(row.mission.day, list);
   }
   // taken back (Undo ship) or their account deleted
-  const gone = [...sent.values()].filter((r) => !current.has(r.key) && r.hash !== 'withdrawn');
+  const gone = [...sent.values()].filter((r) => !current.has(r.key) && r.hash !== 'withdrawn' && r.tableId);
 
-  for (let i = 0; i < changed.length; i += 10) {
-    const batch = changed.slice(i, i + 10);
-    const records = await patchSubmissions({
-      performUpsert: { fieldsToMergeOn: ['Submission Key'] },
-      records: batch.map((c) => ({ fields: c.fields })),
-    });
-    for (const record of records) {
-      const c = batch.find((b) => b.key === record.fields['Submission Key'])!;
-      const state = { recordId: record.id, hash: c.hash, screenshotUrl: c.screenshot, updatedAt: new Date() };
-      await db
-        .insert(airtableSubmissions)
-        .values({ key: c.key, ...state })
-        .onConflictDoUpdate({ target: airtableSubmissions.key, set: state });
+  let count = 0;
+  for (const [day, list] of changed) {
+    const table = tables.get(day)!;
+    for (let i = 0; i < list.length; i += 10) {
+      const batch = list.slice(i, i + 10);
+      const { records } = (await airtable('PATCH', `${AIRTABLE_BASE_ID}/${table.id}`, {
+        performUpsert: { fieldsToMergeOn: ['Submission Key'] },
+        records: batch.map((c) => ({ fields: c.fields })),
+        typecast: true,
+      })) as { records: { id: string; fields: Row }[] };
+      for (const record of records) {
+        const c = batch.find((b) => b.key === record.fields['Submission Key']);
+        if (!c) continue;
+        const state = { tableId: table.id, recordId: record.id, hash: c.hash, screenshotUrl: c.screenshot, updatedAt: new Date() };
+        await db
+          .insert(airtableSubmissions)
+          .values({ key: c.key, ...state })
+          .onConflictDoUpdate({ target: airtableSubmissions.key, set: state });
+      }
+      count += batch.length;
+      await sleep(PAUSE);
     }
-    await sleep(PAUSE);
   }
-  for (let i = 0; i < gone.length; i += 10) {
-    const batch = gone.slice(i, i + 10);
-    await patchSubmissions({ records: batch.map((r) => ({ id: r.recordId, fields: { Status: 'Withdrawn' } })) });
-    await db
-      .update(airtableSubmissions)
-      // the screenshot isn't sent again unless it changes when they resend
-      .set({ hash: 'withdrawn', updatedAt: new Date() })
-      .where(inArray(airtableSubmissions.key, batch.map((r) => r.key)));
-    await sleep(PAUSE);
+  const goneByTable = new Map<string, typeof gone>();
+  for (const r of gone) goneByTable.set(r.tableId!, [...(goneByTable.get(r.tableId!) ?? []), r]);
+  for (const [tableId, list] of goneByTable) {
+    for (let i = 0; i < list.length; i += 10) {
+      const batch = list.slice(i, i + 10);
+      await airtable('PATCH', `${AIRTABLE_BASE_ID}/${tableId}`, {
+        records: batch.map((r) => ({ id: r.recordId, fields: { Status: 'Withdrawn' } })),
+      });
+      await db
+        .update(airtableSubmissions)
+        .set({ hash: 'withdrawn', updatedAt: new Date() })
+        .where(inArray(airtableSubmissions.key, batch.map((r) => r.key)));
+      count += batch.length;
+      await sleep(PAUSE);
+    }
   }
-  return changed.length + gone.length;
+  return count;
 }
 
 // ---------- every 5 minutes ----------

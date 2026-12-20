@@ -211,6 +211,13 @@
       "when": 1797778981857,
       "tag": "0029_airtable_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797779743280,
+      "tag": "0030_airtable_table_per_day",
+      "breakpoints": true
     }
   ]
 }

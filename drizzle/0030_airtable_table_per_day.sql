@@ -1,0 +1,1 @@
+ALTER TABLE "airtable_submissions" ADD COLUMN "table_id" text;
