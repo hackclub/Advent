@@ -248,20 +248,43 @@ body.platform {
    behind "Day 1" and the button. The door is the container, so each
    sticker fits its door, tall or wide (cqw / cqh = % of its width / height).
    z-index -1 keeps them under the text (.door-prize is its own layer).
-   ".door" beats style.css's ".door-N img", which places each door's art. */
+   ".door" beats style.css's ".door-N img", which places each door's art.
+
+   They try to keep clear of the button and the frame: each is as big as
+   the free space under the button (--below) or beside it (--beside),
+   whichever is bigger, but never smaller than --least (so on a small door
+   they still show, and may overlap a little) or bigger than --most.
+   "Day 1" and the button reach 24.5 above and below the middle, and the
+   button is 92 wide; 3 more keeps a little gap. --edge is how far in from
+   the door's edge they sit: past the 6-wide frame. */
 .door-prize { container-type: size; }
 .door .door-sticker {
+  --edge-x: calc(9 * var(--u));
+  --edge-y: calc(9 * var(--u));
+  --below: calc(50cqh - 27.5 * var(--u) - var(--edge-y));
+  --beside: calc(50cqw - 49 * var(--u) - var(--edge-x));
+  --least: min(26cqw, 24cqh);
+  --most: min(42cqw, 40cqh);
   position: absolute;
   z-index: -1;
-  width: min(42cqw, 40cqh);
+  width: clamp(var(--least), max(var(--below), var(--beside)), var(--most));
   height: auto;
   top: auto;
-  bottom: 2%;
+  bottom: var(--edge-y);
   scale: 0.6;
   transition: scale 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s, rotate 0.25s ease;   /* pops in just after the door fades */
 }
-.door .door-sticker-1 { left: 3%; right: auto; rotate: -10deg; }
-.door .door-sticker-2 { left: auto; right: 3%; rotate: 14deg; }
+.door .door-sticker-1 { left: var(--edge-x); right: auto; rotate: -10deg; }
+.door .door-sticker-2 { left: auto; right: var(--edge-x); rotate: 14deg; }
+/* phones: the zoom hides 4% of the door on each side (CROP in index.astro)
+   and the frame is on the window instead, 13px (10 at the zoomed door's
+   size) */
+@media (max-width: 900px), (max-height: 540px) {
+  .door .door-sticker {
+    --edge-x: calc(4cqw + 13 * var(--u));
+    --edge-y: calc(4cqh + 13 * var(--u));
+  }
+}
 .door-today.opened .door-sticker { scale: 1; }
 /* hovering the open door: the stickers wobble the other way a little */
 .door-today.opened .door-prize:hover .door-sticker-1 { rotate: -2deg; }
