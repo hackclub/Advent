@@ -84,13 +84,20 @@ body.platform {
   width: calc(200 * var(--u)); /* logo size: change this, the height follows */
   line-height: 0;
 }
-.dash-logo img {
+.dash-logo svg {   /* src/components/AdventLogo.astro */
+  display: block;
   width: 100%;
   height: auto;
+  overflow: visible;   /* the hat can bounce above it while it's written on */
 }
 
-.dash-logo img { transition: filter 0.2s ease; }
-.dash-logo:hover img { filter: brightness(1.12); }
+/* written on as the platform loads (the script in src/layouts/Platform.astro):
+   hidden until then. If the script never runs, it shows after 3s anyway. */
+.logo-entering .dash-logo { animation: logo-wait 0s 3s backwards; }
+@keyframes logo-wait { from { visibility: hidden; } }
+
+.dash-logo svg { transition: filter 0.2s ease; }
+.dash-logo:hover svg { filter: brightness(1.12); }
 
 /* ----- Calendar ----- */
 .dash-center {
@@ -2927,3 +2934,96 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
    shows once "Other" is picked */
 .track-other { display: none; margin-top: 8px; }
 .submit-field:has(input[name="guideTrack"][value="other"]:checked) .track-other { display: block; }
+
+/* =====================================================
+   Little signs of life: the logo jingles now and then, the stickers
+   sway, the green background follows the mouse a little (the script in
+   src/layouts/Platform.astro sets --pan-x / --pan-y) and the stripes
+   drift slowly. All of it is off for people who've turned off animations.
+   ===================================================== */
+@property --pan-x { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --pan-y { syntax: '<length>'; inherits: true; initial-value: 0px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* the background: moves slowly after the mouse, up to 8px each way */
+  :root:has(> body.platform) {
+    transition: --pan-x 1.6s cubic-bezier(0.2, 0.7, 0.3, 1), --pan-y 1.6s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  body.platform { background-position: var(--pan-x) var(--pan-y); }
+
+  /* the logo: every 12s it swings like an ornament hanging from the strip */
+  .dash-logo svg {
+    transform-origin: 50% 0;
+    animation: logo-jingle 12s ease-in-out 4s infinite;
+  }
+  @keyframes logo-jingle {
+    0%, 14%, 100% { transform: none; }
+    3%  { transform: rotate(-4deg) scale(1.03); }
+    6%  { transform: rotate(3deg)  scale(1.03); }
+    9%  { transform: rotate(-1.5deg); }
+    12% { transform: rotate(0.5deg); }
+  }
+
+  /* the snowman: rocks gently on the snow, and breathes */
+  .snowman img { animation: snowman-sway 6s ease-in-out infinite; }
+  @keyframes snowman-sway {
+    0%, 100% { transform: rotate(-2deg); }
+    50%      { transform: rotate(2deg) scale(1, 1.02); }
+  }
+
+  /* the bow on the menu: a quick wiggle every 9s */
+  .menu-bow { animation: bow-wiggle 9s ease-in-out 2s infinite; }
+  @keyframes bow-wiggle {
+    0%, 82%, 100% { transform: none; }
+    85% { transform: rotate(-7deg) scale(1.05); }
+    89% { transform: rotate(5deg)  scale(1.05); }
+    93% { transform: rotate(-2deg); }
+    96% { transform: rotate(1deg); }
+  }
+
+  /* the Santa hat: its tip flops a little, from the brim */
+  .profile-hat {
+    transform-origin: 35% 80%;
+    animation: hat-flop 5s ease-in-out infinite;
+  }
+  @keyframes hat-flop {
+    0%, 100% { transform: rotate(0deg); }
+    50%      { transform: rotate(-3deg); }
+  }
+
+  /* the stickers in today's door: bob and tilt, out of step with each other.
+     (transform, so it adds to their pop-in scale and their rotate) */
+  .door-today.opened .door-sticker { animation: sticker-bob 4s ease-in-out 0.9s infinite; }
+  .door-today.opened .door-sticker-2 { animation-duration: 4.7s; animation-delay: 1.4s; }
+  @keyframes sticker-bob {
+    0%, 100% { transform: none; }
+    50%      { transform: translateY(-4%) rotate(3deg); }
+  }
+
+  /* the stripes drift slowly. Each pattern is one tile wide (for the
+     diagonal ones: one stripe of each colour x 1.41421, so the tiles join)
+     and slides along by exactly one tile, so it loops seamlessly. */
+  .top-strip {
+    background-size: 28px 100%;   /* 28 = one stripe of each blue */
+    animation: strip-drift 6s linear infinite;
+  }
+  @keyframes strip-drift { to { background-position: 28px 0; } }
+
+  .player,
+  .profile { --stripe: 16px; }
+  .mission-back,
+  .mission-day,
+  .mission-expert { --stripe: calc(20 * var(--u)); }
+  .door-prize-button { --stripe: calc(10 * var(--u)); }
+  .player,
+  .profile,
+  .mission-back,
+  .mission-day,
+  .mission-expert,
+  .door-prize-button {
+    background-size: calc(var(--stripe) * 1.41421) calc(var(--stripe) * 1.41421);
+    animation: stripes-drift 10s linear infinite;
+  }
+  .door-prize-button { animation-duration: 6s; }
+  @keyframes stripes-drift { to { background-position: calc(var(--stripe) * 1.41421) 0; } }
+}

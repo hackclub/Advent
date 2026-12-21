@@ -10,6 +10,7 @@
 // The prizes stay still (no hover pop or jiggle). Styles: "Prizes page" in
 // platform.css.
 import Platform from '../../layouts/Platform.astro';
+import AdventLogo from '../../components/AdventLogo.astro';
 import { asc } from 'drizzle-orm';
 import { db, prizes } from '../../db';
 import { PRIZE_TIERS, type TierId } from '../../lib/prizes';
@@ -23,7 +24,7 @@ const items = added.map((row) => ({ id: row.id, tier: row.tier as TierId, title:
 <Platform title="Gift shop" current="prizes">
   <!-- the Advent logo, top left, as on the calendar -->
   <a slot="corner" class="dash-logo" href="/">
-    <img src="/assets/advent.svg" alt="Advent" width="1013" height="716">
+    <AdventLogo />
   </a>
   <!-- an invisible stand-in the calendar's size: keeps the side columns
        exactly where they are on the calendar (bigger screens) -->

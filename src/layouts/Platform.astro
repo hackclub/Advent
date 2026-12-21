@@ -95,6 +95,12 @@ const settingsHref = here.startsWith('/app/settings')
        page however deep it is. The stylesheets are imported at the top of
        this file: style.css (fonts, torn edges, calendar door positions,
        shared with the front page) and platform.css (everything for these pages). -->
+  <!-- the logo is written on as the platform loads (the script further
+       down): this hides it until then. Not for people who've turned off
+       animations. -->
+  <script is:inline>
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('logo-entering');
+  </script>
   <!-- moves between platform pages without reloading, so the music keeps playing -->
   <ClientRouter />
 </head>
@@ -261,6 +267,56 @@ const settingsHref = here.startsWith('/app/settings')
   <!-- the music player's code. Runs once: the player stays as you move between pages -->
   <script>
     import '../scripts/player';
+  </script>
+
+  <!-- the logo's entrance (runs once): the first time a page with the logo
+       loads, it's written on like on the landing page (src/scripts/logo.ts).
+       Moving between platform pages doesn't play it again. -->
+  <script>
+    import { animateLogo, type Play, type Pose } from '../scripts/logo';
+
+    let written = false;
+    document.addEventListener('astro:page-load', () => {
+      const root = document.documentElement;
+      const entering = root.classList.contains('logo-entering');
+      root.classList.remove('logo-entering');
+      const logo = document.querySelector('.dash-logo');
+      if (!logo || written || !entering) return;
+      written = true;
+
+      const animations: Animation[] = [];
+      const play: Play = (element, frames, options = {}) => {
+        animations.push(element.animate(frames, { duration: 1150, ...options }));
+      };
+      const pose: Pose = (offset, scale, angle, easing) => ({
+        offset, transform: `rotate(${angle}deg) scale(${scale})`, easing
+      });
+      const restore = animateLogo(logo, play, pose, 'cubic-bezier(.18,.8,.25,1)');
+      Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+        restore();
+        animations.forEach((animation) => animation.cancel());
+      });
+    });
+  </script>
+
+  <!-- the green background follows the mouse a little (runs once): sets
+       --pan-x / --pan-y, which platform.css eases towards. Only with a
+       mouse, and not for people who've turned off animations. -->
+  <script>
+    if (matchMedia('(pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const PAN = 8;   // px each way at the screen's edge
+      let x = 0, y = 0, frame = 0;
+      addEventListener('pointermove', (event) => {
+        x = event.clientX / innerWidth - 0.5;
+        y = event.clientY / innerHeight - 0.5;
+        frame ||= requestAnimationFrame(() => {
+          frame = 0;
+          const root = document.documentElement.style;
+          root.setProperty('--pan-x', `${(-x * 2 * PAN).toFixed(1)}px`);
+          root.setProperty('--pan-y', `${(-y * 2 * PAN).toFixed(1)}px`);
+        });
+      }, { passive: true });
+    }
   </script>
 
   <!-- the round corner button's code (runs once): opens and closes the
