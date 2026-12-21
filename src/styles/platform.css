@@ -120,6 +120,30 @@ body.platform {
   );
 }
 
+/* the calendar's window and its art (the background and the doors, which
+   are placed as % of it). On phones the opening run ends by zooming the
+   art in on today's door (src/pages/app/index.astro sets the window's
+   height and the art's transform); the window hides the rest. */
+.calendar-window { position: relative; }
+.calendar-art { position: relative; transform-origin: 0 0; }
+.calendar-zoomed { overflow: hidden; margin-inline: auto; }   /* centred when it's narrower than the calendar */
+.calendar-zoomed,
+.calendar-zoomed .calendar-art {
+  transition:
+    width 0.8s cubic-bezier(0.65, 0, 0.35, 1),
+    height 0.8s cubic-bezier(0.65, 0, 0.35, 1),
+    transform 0.8s cubic-bezier(0.65, 0, 0.35, 1);   /* 0.8s = ZOOM in the script */
+}
+.calendar-zoom-still,
+.calendar-zoom-still .calendar-art,
+.calendar-settled,
+.calendar-settled .calendar-art { transition: none; }   /* settling looks the same, so no animation */
+/* once settled, today's door uses its sharp cut-out, which is exactly
+   the box (so no offsets), and its box's cut-out is the door's background,
+   showing through once it's open. ".door" beats style.css's ".door-N img". */
+.door.door-sharp { background: center / 100% 100% no-repeat; }
+.door.door-sharp > img { width: 100%; left: 0; top: 0; }
+
 /* "Day 1 ends in 14:39:40!" just above the calendar */
 .calendar-countdown {
   position: absolute;
