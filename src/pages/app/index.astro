@@ -31,6 +31,13 @@ const doors = missions.map((m) => {
   return { day: m.day, door, sent: sent.has(m.day), image: m.imageUrl };
 });
 
+// today's door, once opened, has one or two stickers sitting in its box
+// (like box 8 on the front page), picked at random on each visit. The
+// first sits in the bottom-left corner, the second in the bottom-right.
+const STICKERS = ['snowman', 'present', 'bauble', 'tree', 'bow', 'cookie', 'mint'];
+const shuffled = [...STICKERS].sort(() => Math.random() - 0.5);
+const stickers = shuffled.slice(0, Math.random() < 0.5 ? 1 : 2);
+
 // the countdown above the calendar: to the end of today's mission, or, if
 // none is on right now, to when the next one opens (nothing after the last)
 const now = new Date();
@@ -58,8 +65,9 @@ const countdown = current
     )}
     <img class="calendar-bg" src="/assets/calendar/calendar_background.webp" alt="Advent calendar">
     <!-- today's door gets class "door-today" (click it to open it). Past days'
-         doors get "door-today opened door-past": the same door, already open,
-         with moving stripes over it (sending projects is closed): green if
+         doors get "door-today door-past": the same door, opened by the script
+         below as the page loads (every door starts closed, then the past ones
+         open one after another), with moving stripes over it (sending projects is closed): green if
          you shipped that day ("door-shipped"), red if you missed it. Inside,
          the link to that day's mission, with the mission's picture above it if it
          has one. -->
@@ -68,15 +76,18 @@ const countdown = current
         <div class={`door door-${day} door-today`} role="button" tabindex="0" aria-label={`Open day ${day}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt={`Day ${day}`}>
           <a class="door-prize" href={`/app/mission/${day}/`} tabindex="-1" data-cover>
-            {image && <img class="door-prize-image" src={image} alt="" loading="lazy" decoding="async">}
+            {stickers.map((s, i) => (
+              <img class={`door-sticker door-sticker-${i + 1}`} src={`/assets/${s}-240.webp`} alt="" aria-hidden="true" loading="lazy" decoding="async">
+            ))}
+            {image &&<img class="door-prize-image" src={image} alt="" loading="lazy" decoding="async">}
             <span class="door-prize-day">Day {day}</span>
             <span class="door-prize-button">View mission</span>
           </a>
         </div>
       ) : door === 'past' ? (
-        <div class={`door door-${day} door-today opened door-past${sent ? ' door-shipped' : ''}`}>
+        <div class={`door door-${day} door-today door-past${sent ? ' door-shipped' : ''}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt="">
-          <a class="door-prize" href={`/app/mission/${day}/`} data-cover>
+          <a class="door-prize" href={`/app/mission/${day}/`} tabindex="-1" data-cover>
             {image && <img class="door-prize-image" src={image} alt="" loading="lazy" decoding="async">}
             <span class="door-prize-day">Day {day}</span>
             <span class="door-prize-button">View mission</span>
@@ -90,10 +101,12 @@ const countdown = current
 </Platform>
 
 <script>
-  // Today's door: click (or Enter / Space) to open it. The door fades away
-  // and the link to the day's mission behind it becomes clickable.
-  // Once opened, it stays open: this browser remembers it (localStorage),
-  // so coming back to the calendar shows it open straight away.
+  // Every door starts closed. As the page loads, the past days' doors open
+  // one after another, quickly, in day order, and so does today's if you've
+  // opened it before (this browser remembers it, in localStorage).
+  // Today's door, if not opened yet: click (or Enter / Space) to open it.
+  // The door fades away and the link to the day's mission behind it
+  // becomes clickable. Doors not open yet (later days) stay shut.
   // (astro:page-load = every time this page is shown, also after moving
   // here from another platform page without a reload)
   const remembered = (day: string) => {
@@ -122,26 +135,43 @@ const countdown = current
     ticker = setInterval(tick, 1000);
   });
 
+  const open = (door: HTMLElement) => {
+    if (door.classList.contains('opened')) return;
+    door.classList.add('opened');
+    door.removeAttribute('role');
+    door.removeAttribute('tabindex');
+    door.querySelector<HTMLAnchorElement>('.door-prize')!.tabIndex = 0;
+  };
+
+  // the opening run: how long before the first door opens, and the gap
+  // between one door and the next (ms). The doors' quick fade is
+  // "door-quick" in platform.css.
+  const START = 300;
+  const GAP = 120;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+
   document.addEventListener('astro:page-load', () => {
-    document.querySelectorAll<HTMLElement>('.door-today:not(.opened)').forEach((door) => {
-      const prize = door.querySelector<HTMLAnchorElement>('.door-prize')!;
-      const art = door.querySelector<HTMLElement>(':scope > img')!;
-      function open(animate: boolean) {
-        if (door.classList.contains('opened')) return;
-        // already opened before: no fade, it's just open
-        if (!animate) [art, prize].forEach((el) => (el.style.transition = 'none'));
-        door.classList.add('opened');
-        door.removeAttribute('role');
-        door.removeAttribute('tabindex');
-        prize.tabIndex = 0;
-        remember(door.dataset.day!);
-        if (!animate) requestAnimationFrame(() => [art, prize].forEach((el) => (el.style.transition = '')));
-      }
-      if (remembered(door.dataset.day!)) return open(false);
-      door.addEventListener('click', () => open(true));
+    timers.forEach(clearTimeout);
+    timers = [];
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const queue: HTMLElement[] = [];
+
+    document.querySelectorAll<HTMLElement>('.door-today').forEach((door) => {
+      const day = door.dataset.day!;
+      if (door.classList.contains('door-past') || remembered(day)) return void queue.push(door);
+      // today's door, never opened: it waits for a click
+      const openNow = () => { open(door); remember(day); };
+      door.addEventListener('click', openNow);
       door.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(true); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNow(); }
       });
+    });
+
+    queue.sort((a, b) => Number(a.dataset.day) - Number(b.dataset.day));
+    queue.forEach((door, i) => {
+      door.classList.add('door-quick');
+      if (still) return open(door);   // no animations: they're all just open
+      timers.push(setTimeout(() => open(door), START + i * GAP));
     });
   });
 </script>

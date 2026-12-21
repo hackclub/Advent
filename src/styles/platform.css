@@ -137,12 +137,7 @@ body.platform {
 }
 .calendar-countdown span { font-variant-numeric: tabular-nums; }   /* digits don't jiggle */
 
-/* doors: no hover grow or animation on this page */
-.platform .door,
-.platform .door:hover {
-  transform: none;
-  transition: none;
-}
+/* doors grow a little on hover, like on the front page (style.css) */
 
 .platform .door::after { display: none; }   /* no outlines round the doors (the front page keeps them) */
 
@@ -196,6 +191,17 @@ body.platform {
 .door-today.opened::before { display: none; }
 .door-today.opened { cursor: auto; }
 
+/* doors opened by the run as the page loads (past days, and today's if
+   you've opened it before; see src/pages/app/index.astro): a quicker fade,
+   so the whole run is over in a moment. Until it reaches them they're shut
+   like any other door: no shine, no stripes, nothing to click. */
+.door-quick > img { transition: opacity 0.25s ease; }
+.door-quick .door-prize { transition: opacity 0.25s ease 0.1s, background-color 0.2s ease; }
+.door-quick.door-today .door-sticker { transition-delay: 0.2s, 0s; }
+.door-quick:not(.opened) { cursor: auto; }
+.door-quick:not(.opened)::before { display: none; }
+.door-quick:not(.opened):hover > img { filter: none; }
+
 /* what's behind the door: "Day 1" and a "View mission" link */
 .door-prize {
   position: absolute;
@@ -212,6 +218,33 @@ body.platform {
   text-decoration: none;
 }
 .door-today.opened .door-prize { opacity: 1; pointer-events: auto; }
+
+/* the stickers inside today's open door (picked at random in
+   src/pages/app/index.astro): sitting in the bottom corners of the box,
+   behind "Day 1" and the button. The door is the container, so each
+   sticker fits its door, tall or wide (cqw / cqh = % of its width / height).
+   z-index -1 keeps them under the text (.door-prize is its own layer).
+   ".door" beats style.css's ".door-N img", which places each door's art. */
+.door-prize { container-type: size; }
+.door .door-sticker {
+  position: absolute;
+  z-index: -1;
+  width: min(42cqw, 40cqh);
+  height: auto;
+  top: auto;
+  bottom: 2%;
+  scale: 0.6;
+  transition: scale 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s, rotate 0.25s ease;   /* pops in just after the door fades */
+}
+.door .door-sticker-1 { left: 3%; right: auto; rotate: -10deg; }
+.door .door-sticker-2 { left: auto; right: 3%; rotate: 14deg; }
+.door-today.opened .door-sticker { scale: 1; }
+/* hovering the open door: the stickers wobble the other way a little */
+.door-today.opened .door-prize:hover .door-sticker-1 { rotate: -2deg; }
+.door-today.opened .door-prize:hover .door-sticker-2 { rotate: 6deg; }
+@media (prefers-reduced-motion: reduce) {
+  .door .door-sticker { transition: none; }
+}
 /* hovering an open door: its inside lights up a little, to show it can be clicked */
 .door-today.opened .door-prize:hover { background-color: rgba(255, 245, 230, 0.12); }
 
@@ -272,7 +305,7 @@ body.platform {
    Open, and you can still click through to the mission. Diagonal stripes
    slide slowly across them, like a Minecraft world border: red if you
    missed that day, green if you shipped to it ("door-shipped", below). */
-.door-today.door-past::before {
+.door-today.door-past.opened::before {
   content: "";
   display: block;
   position: absolute;
@@ -286,8 +319,11 @@ body.platform {
   );
   background-size: calc(24 * 1.41421 * var(--u)) calc(24 * 1.41421 * var(--u));   /* one stripe pair per tile, so tiles join without a seam */
   box-shadow: inset 0 0 0 calc(2 * var(--u)) rgba(225, 70, 70, 0.7);   /* a thin glowing edge */
-  animation: border-stripes 1.6s linear infinite;   /* 1.6s = how long one stripe takes to move along */
+  animation:
+    border-stripes 1.6s linear infinite,   /* 1.6s = how long one stripe takes to move along */
+    stripes-in 0.3s ease both;             /* fade in as the door opens */
 }
+@keyframes stripes-in { from { opacity: 0; } }
 
 /* slides the stripes sideways by exactly one dark + light pair, so it loops
    without a jump (24 x 1.414: stripes at 45° repeat that far apart sideways) */
@@ -297,7 +333,7 @@ body.platform {
 }
 
 /* a day you shipped: green stripes instead of red */
-.door-today.door-past.door-shipped::before {
+.door-today.door-past.door-shipped.opened::before {
   background-image: repeating-linear-gradient(
     45deg,
     rgba(40, 105, 45, 0.72) 0 calc(12 * var(--u)),
@@ -307,7 +343,7 @@ body.platform {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .door-today.door-past::before { animation: none; }
+  .door-today.door-past.opened::before { animation: none; }
 }
 
 /* =====================================================
