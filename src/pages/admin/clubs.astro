@@ -56,7 +56,8 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
 const shippedClubs = stats.filter((c) => c.submissions > 0).length;
 const backClubs = stats.filter((c) => c.days >= 2).length;
 
-// the clubs table's columns
+// the clubs table's columns: the ones with a key can be hidden (Columns,
+// remembered in the browser)
 const columns: { key: string; label: string; title?: string }[] = [
   { key: 'members', label: 'On Advent' },
   { key: 'leaders', label: 'Leaders' },
@@ -86,7 +87,17 @@ const columns: { key: string; label: string; title?: string }[] = [
 
   <div class="rows">
   <section class="card flush">
-    <div class="card-head"><h2>Clubs</h2></div>
+    <div class="card-head">
+      <h2>Clubs</h2>
+      {stats.length > 0 && (
+        <details class="columns">
+          <summary>Columns</summary>
+          <div class="choices">
+            {columns.map((c) => <label class="inline"><input type="checkbox" value={c.key} checked> {c.label}</label>)}
+          </div>
+        </details>
+      )}
+    </div>
     {stats.length ? (
       <div class="table-wrap">
         <table id="clubs-table">
@@ -201,5 +212,43 @@ const columns: { key: string; label: string; title?: string }[] = [
 <style>
   /* six across on a laptop, rather than five and one left over */
   .club-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .columns { position: relative; font-size: 14px; }
+  .columns summary { cursor: pointer; color: var(--soft); }
+  .columns .choices {
+    position: absolute; right: 0; z-index: 1; margin-top: 6px; padding: 12px 14px; white-space: nowrap;
+    background: #fff; border: 1px solid var(--line-strong); border-radius: 8px;
+  }
+  /* the card clips what hangs out of it: let the open list show */
+  .card.flush:has(.columns[open]) { overflow: visible; }
 </style>
 
+<script>
+  // The clubs table's Columns list: unticking one hides that column, and
+  // the choice is remembered in this browser.
+  const KEY = 'advent.clubs.hidden';
+  const boxes = [...document.querySelectorAll<HTMLInputElement>('.columns input')];
+  let hidden: string[] = [];
+  try {
+    hidden = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+  } catch {
+    // nothing remembered (or it can't be read): every column shows
+  }
+  const show = () => {
+    for (const box of boxes) {
+      box.checked = !hidden.includes(box.value);
+      document.querySelectorAll<HTMLElement>(`#clubs-table [data-col="${box.value}"]`).forEach((cell) => (cell.hidden = !box.checked));
+    }
+  };
+  show();
+  for (const box of boxes) {
+    box.addEventListener('change', () => {
+      hidden = boxes.filter((b) => !b.checked).map((b) => b.value);
+      try {
+        localStorage.setItem(KEY, JSON.stringify(hidden));
+      } catch {
+        // can't be remembered: it still applies to this visit
+      }
+      show();
+    });
+  }
+</script>
