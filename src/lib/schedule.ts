@@ -70,13 +70,20 @@ const DELAYED_MINUTES: Record<string, number> = {
   '2026-12-21': 90,
 };
 
+/** Missions given extra time: they close this many minutes after their
+ *  usual time (Day 6 got 1.5 more hours, until 1:30am ET, when Day 7 opens). */
+const EXTENDED_MINUTES: Record<string, number> = {
+  '2026-12-20': 90,
+};
+
 /** A mission's 24 hours: midnight to midnight ET on its date (moved later
- *  for the dates in DELAYED_MINUTES). */
+ *  for the dates in DELAYED_MINUTES, closing later for EXTENDED_MINUTES). */
 export function missionWindow(isoDate: string): MissionWindow {
   const delay = (DELAYED_MINUTES[isoDate] ?? 0) * 60_000;
+  const extra = (EXTENDED_MINUTES[isoDate] ?? 0) * 60_000;
   return {
     start: new Date(localMidnight(isoDate, MISSION_TIME_ZONE).getTime() + delay),
-    end: new Date(localMidnight(addDays(isoDate, 1), MISSION_TIME_ZONE).getTime() + delay),
+    end: new Date(localMidnight(addDays(isoDate, 1), MISSION_TIME_ZONE).getTime() + delay + extra),
   };
 }
 
