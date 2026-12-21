@@ -95,7 +95,7 @@ body.platform {
 /* ----- Calendar ----- */
 .dash-center {
   position: relative;
-  padding: 0 calc(30 * var(--u));   /* room either side of the calendar (was 60) */
+  padding: 0 calc(14 * var(--u));   /* room either side of the calendar, on top of the grid's 34 gap (was 30) */
   /* The countdown and calendar together sit in the middle of the space
      under the blue strip. The countdown hangs 45 above this box (12 gap +
      33 text), and the page has 36 of padding at the top and 30 at the
@@ -107,7 +107,7 @@ body.platform {
 
 
 /* The calendar is as big as fits, whichever runs out first:
-   - 900 at most (on big screens),
+   - 1000 at most (on big screens; was 900),
    - the middle column's width (100%),
    - the height left on the screen (laptops): from under the blue strip
      (--edge-height + 30px), less the page's padding (36 + 30) and the
@@ -115,7 +115,7 @@ body.platform {
    0.706875 = the calendar picture's height / width. */
 .dash-center .calendar {
   max-width: min(
-    calc(900 * var(--u)),
+    calc(1000 * var(--u)),
     calc((100vh - var(--edge-height) - 30px - calc(105 * var(--u))) / 0.706875)
   );
 }
