@@ -64,11 +64,19 @@ export interface MissionWindow {
   end: Date;
 }
 
-/** A mission's 24 hours: midnight to midnight ET on its date. */
+/** Missions that run late: the date's whole 24 hours move later by this
+ *  many minutes (Day 7 went out 1.5 hours late). */
+const DELAYED_MINUTES: Record<string, number> = {
+  '2026-12-21': 90,
+};
+
+/** A mission's 24 hours: midnight to midnight ET on its date (moved later
+ *  for the dates in DELAYED_MINUTES). */
 export function missionWindow(isoDate: string): MissionWindow {
+  const delay = (DELAYED_MINUTES[isoDate] ?? 0) * 60_000;
   return {
-    start: localMidnight(isoDate, MISSION_TIME_ZONE),
-    end: localMidnight(addDays(isoDate, 1), MISSION_TIME_ZONE),
+    start: new Date(localMidnight(isoDate, MISSION_TIME_ZONE).getTime() + delay),
+    end: new Date(localMidnight(addDays(isoDate, 1), MISSION_TIME_ZONE).getTime() + delay),
   };
 }
 
