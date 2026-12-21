@@ -37,7 +37,8 @@ if (Astro.request.method === 'POST') {
 }
 
 const params = Astro.url.searchParams;
-const pick = <T extends object>(from: T, value: string | null) => (value && value in from ? (value as keyof T & string) : '');
+// (own keys only: `in` would also let through toString and the like)
+const pick = <T extends object>(from: T, value: string | null) => (value && Object.hasOwn(from, value) ? (value as keyof T & string) : '');
 const f: PeopleFilters = {
   q: (params.get('q') ?? '').trim().slice(0, 100),
   role: pick(ROLES, params.get('role')),
@@ -77,10 +78,10 @@ const columns: { key: string; label: string; title?: string }[] = [
   )}
 
   <div class="grid stats club-stats">
-    <div class="card stat"><span class="label">Clubs</span><span class="value">{stats.length}</span><span class="sub">{shippedClubs} have shipped</span></div>
+    <div class="card stat"><span class="label">Clubs</span><span class="value">{stats.length}</span><span class="sub">{shippedClubs} {shippedClubs === 1 ? 'has' : 'have'} shipped</span></div>
     <div class="card stat"><span class="label">Coming back</span><span class="value">{backClubs}</span><span class="sub">clubs that shipped on 2+ days</span></div>
-    <div class="card stat"><span class="label">People</span><span class="value">{totals.members}</span><span class="sub">in a club · {totals.shipped} have shipped</span></div>
-    <div class="card stat"><span class="label">In review</span><span class="value">{totals.inReview}</span><span class="sub">{totals.changes} changes asked</span></div>
+    <div class="card stat"><span class="label">People</span><span class="value">{totals.members}</span><span class="sub">in a club · {totals.shipped} {totals.shipped === 1 ? 'has' : 'have'} shipped</span></div>
+    <div class="card stat"><span class="label">In review</span><span class="value">{totals.inReview}</span><span class="sub">{totals.changes} sent back for changes</span></div>
     <div class="card stat"><span class="label">Approved</span><span class="value">{totals.approved}</span><span class="sub">{totals.rejected} rejected</span></div>
     <div class="card stat"><span class="label">Time</span><span class="value">{Math.round(totals.seconds / 3600)}h</span><span class="sub">logged in club submissions</span></div>
   </div>
