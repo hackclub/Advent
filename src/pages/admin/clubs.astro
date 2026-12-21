@@ -6,8 +6,9 @@
 import { eq } from 'drizzle-orm';
 import Admin from '../../layouts/Admin.astro';
 import { clubsTeam, db } from '../../db';
-import { clubPeople, clubStats, clubTotals, PEOPLE_LIMIT } from '../../lib/clubs';
+import { ACTIVITY, clubPeople, clubStats, clubTotals, PEOPLE_LIMIT, ROLES, type PeopleFilters } from '../../lib/clubs';
 import { ago, formatEt } from '../../lib/adminData';
+import { formatDuration } from '../../lib/hackatime';
 import { clubsEnabled } from '../../lib/clubapi';
 import { slackUsername } from '../../lib/cachet';
 import { clubsTeamChanged } from '../../lib/admin';
@@ -35,15 +36,37 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const params = Astro.url.searchParams;
+const pick = <T extends object>(from: T, value: string | null) => (value && value in from ? (value as keyof T & string) : '');
+const f: PeopleFilters = {
+  q: (params.get('q') ?? '').trim().slice(0, 100),
+  role: pick(ROLES, params.get('role')),
+  activity: pick(ACTIVITY, params.get('activity')),
+};
+const filtered = Boolean(f.q || f.role || f.activity);
 const [stats, totals, team, { people, total, distinct }] = await Promise.all([
   clubStats(),
   clubTotals(),
   db.select().from(clubsTeam).orderBy(clubsTeam.createdAt),
-  clubPeople(q),
+  clubPeople(f),
 ]);
 const now = Date.now();
 const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
+// clubs are counted here, so someone in two clubs doesn't count twice
+const shippedClubs = stats.filter((c) => c.submissions > 0).length;
+const backClubs = stats.filter((c) => c.days >= 2).length;
+
+// the clubs table's columns
+const columns: { key: string; label: string; title?: string }[] = [
+  { key: 'members', label: 'On Advent' },
+  { key: 'leaders', label: 'Leaders' },
+  { key: 'shipped', label: 'Shipped', title: 'Members who have sent a submission' },
+  { key: 'days', label: 'Days', title: 'Different days the club has sent a submission for' },
+  { key: 'time', label: 'Time', title: 'Time logged in their submissions' },
+  { key: 'submissions', label: 'Submissions' },
+  { key: 'waiting', label: 'Waiting', title: 'In review, or sent back for changes' },
+  { key: 'approved', label: 'Approved' },
+];
 ---
 <Admin title="Clubs" section="clubs" subtitle="Clubs with people on Advent">
   {!clubsEnabled && (
@@ -52,10 +75,13 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
     </section>
   )}
 
-  <div class="grid stats">
-    <section class="card"><h2>{stats.length}</h2><p class="muted" style="margin:0">clubs on Advent</p></section>
-    <section class="card"><h2>{totals.members}</h2><p class="muted" style="margin:0">people attached to a club</p></section>
-    <section class="card"><h2>{totals.approved}</h2><p class="muted" style="margin:0">approved days from clubs</p></section>
+  <div class="grid stats club-stats">
+    <div class="card stat"><span class="label">Clubs</span><span class="value">{stats.length}</span><span class="sub">{shippedClubs} have shipped</span></div>
+    <div class="card stat"><span class="label">Coming back</span><span class="value">{backClubs}</span><span class="sub">clubs that shipped on 2+ days</span></div>
+    <div class="card stat"><span class="label">People</span><span class="value">{totals.members}</span><span class="sub">in a club · {totals.shipped} have shipped</span></div>
+    <div class="card stat"><span class="label">In review</span><span class="value">{totals.inReview}</span><span class="sub">{totals.changes} changes asked</span></div>
+    <div class="card stat"><span class="label">Approved</span><span class="value">{totals.approved}</span><span class="sub">{totals.rejected} rejected</span></div>
+    <div class="card stat"><span class="label">Time</span><span class="value">{Math.round(totals.seconds / 3600)}h</span><span class="sub">logged in club submissions</span></div>
   </div>
 
   <div class="rows">
@@ -63,18 +89,22 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
     <div class="card-head"><h2>Clubs</h2></div>
     {stats.length ? (
       <div class="table-wrap">
-        <table>
+        <table id="clubs-table">
           <thead>
-            <tr><th>Club</th><th class="num">On Advent</th><th class="num">Leaders</th><th class="num">Submissions</th><th class="num">Approved</th></tr>
+            <tr><th>Club</th>{columns.map((c) => <th class="num" data-col={c.key} title={c.title}>{c.label}</th>)}</tr>
           </thead>
           <tbody>
             {stats.map((c) => (
               <tr>
                 <td><span class="person">{c.name}</span></td>
-                <td class="num">{c.members}</td>
-                <td class="num">{c.leaders}</td>
-                <td class="num">{c.submissions}</td>
-                <td class="num">{c.approved}</td>
+                <td class="num" data-col="members">{c.members}</td>
+                <td class="num" data-col="leaders">{c.leaders}</td>
+                <td class="num" data-col="shipped">{c.shipped} <span class="muted">/ {c.members}</span></td>
+                <td class="num" data-col="days">{c.days}</td>
+                <td class="num" data-col="time">{formatDuration(c.seconds)}</td>
+                <td class="num" data-col="submissions">{c.submissions}</td>
+                <td class="num" data-col="waiting">{c.waiting}</td>
+                <td class="num" data-col="approved">{c.approved}</td>
               </tr>
             ))}
           </tbody>
@@ -89,10 +119,22 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
     <div class="card-head"><h2>People</h2><span class="muted">{distinct} attached to a club</span></div>
     <form class="filters" method="get" style="padding:0 20px 14px">
       <label class="grow">Search
-        <input type="search" name="q" value={q} placeholder="Name, email, Slack ID or club">
+        <input type="search" name="q" value={f.q} placeholder="Name, email, Slack ID or club">
       </label>
-      <button type="submit">Search</button>
-      {q && <a class="button ghost" href="/admin/clubs/">Clear</a>}
+      <label>Role
+        <select name="role">
+          <option value="">Anyone</option>
+          {Object.entries(ROLES).map(([key, label]) => <option value={key} selected={f.role === key}>{label}</option>)}
+        </select>
+      </label>
+      <label>Submissions
+        <select name="activity">
+          <option value="">Any</option>
+          {Object.entries(ACTIVITY).map(([key, label]) => <option value={key} selected={f.activity === key}>{label}</option>)}
+        </select>
+      </label>
+      <button type="submit">Filter</button>
+      {filtered && <a class="button ghost" href="/admin/clubs/">Clear</a>}
     </form>
     {people.length ? (
       <div class="table-wrap">
@@ -116,9 +158,9 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
         </table>
       </div>
     ) : (
-      <p class="empty">{q ? 'Nobody matches.' : 'Nobody is attached to a club yet.'}</p>
+      <p class="empty">{filtered ? 'Nobody matches.' : 'Nobody is attached to a club yet.'}</p>
     )}
-    {total > PEOPLE_LIMIT && <p class="muted" style="padding:0 20px 14px;margin:0">Showing the first {PEOPLE_LIMIT} of {total}: search to narrow it down.</p>}
+    {total > PEOPLE_LIMIT && <p class="muted" style="padding:0 20px 14px;margin:0">Showing the first {PEOPLE_LIMIT} of {total}: search or filter to narrow it down.</p>}
   </section>
 
   <section class="card">
@@ -154,3 +196,9 @@ const names = await Promise.all(team.map((t) => slackUsername(t.slackId)));
   </section>
   </div>
 </Admin>
+
+<style>
+  /* six across on a laptop, rather than five and one left over */
+  .club-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+</style>
+
