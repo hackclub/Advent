@@ -281,19 +281,28 @@ body.platform {
   color: #ffefd9;
 }
 
-.door-prize-button {       /* "View mission" */
-  padding: calc(2 * var(--u)) calc(4 * var(--u));
-  background: #ffefd9;
-  font-family: 'Tarif', Georgia, serif;
-  font-size: calc(12 * var(--u));
+.door-prize-button {       /* "View mission": red stripes, like the "Day 1" tab and Start the Guide, with a cream edge so it stands out on the red doors */
+  padding: calc(3 * var(--u)) calc(9 * var(--u)) calc(2 * var(--u));
+  background: repeating-linear-gradient(
+    45deg,
+    #c83f34 0 calc(5 * var(--u)),
+    #d04b40 calc(5 * var(--u)) calc(10 * var(--u))   /* 10 = one stripe of each colour */
+  );
+  border: calc(1.5 * var(--u)) solid #fbeedd;
+  border-radius: calc(5 * var(--u));
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: calc(13 * var(--u));
   font-weight: 700;
-  color: #4b3f30;
+  line-height: 1.1;
+  color: #fbeedd;
   white-space: nowrap;
+  transition: scale 0.15s ease;
 }
+/* hovering an open door: the button grows a little, like Start the Guide */
+.door-today.opened .door-prize:hover .door-prize-button { scale: 1.06; }
 
 /* the mission's picture (if it has one): a small square tile above
-   "Day 1", like a photo pinned up: a cream frame (the "View mission"
-   button's colour) with rounded corners, a soft shadow and a slight tilt.
+   "Day 1", like a photo pinned up: a cream frame with rounded corners, a soft shadow and a slight tilt.
    The picture fills the square (its edges are trimmed if it isn't square).
    56 on roomy doors; on small ones it shrinks to fit (at most 32% of the
    door's height, so day 5's short door still has room round it).
