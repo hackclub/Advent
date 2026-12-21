@@ -13,7 +13,7 @@ import { acceptingSubmissions, hasExtraGrace, localMidnight, missionWindow, MISS
 import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, undoSubmission, usedProjects } from '../../../../lib/submissions';
 import { LapseError, timelapseUrl, type TimelapseOption } from '../../../../lib/lapse';
 import { addressShared } from '../../../../lib/hca';
-import { guideSections } from '../../../../lib/missions';
+import { guideSections, isLive } from '../../../../lib/missions';
 
 export const prerender = false;
 
@@ -26,7 +26,7 @@ const window = missionWindow(mission.date);
 const state = windowState(window);
 const submission = await findSubmission(user.id, day);
 // same rule as the mission page: hidden until it opens (admins can always look)
-if (!Astro.locals.isAdmin && !submission && (!mission.published || state === 'upcoming')) {
+if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upcoming')) {
   return Astro.redirect('/app/');
 }
 

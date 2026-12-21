@@ -20,6 +20,12 @@ export async function allMissions(): Promise<Mission[]> {
   return db.select().from(missions).orderBy(asc(missions.day));
 }
 
+/** Whether people can see a mission and it can open: published and not
+ *  on hold. */
+export function isLive(m: Pick<Mission, 'published' | 'held'>): boolean {
+  return m.published && !m.held;
+}
+
 /** A mission's guide as HTML. Only admins write guides, so it's trusted. */
 export function renderGuide(markdown: string): string {
   return marked.parse(markdown, { async: false });

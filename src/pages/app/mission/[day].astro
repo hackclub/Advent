@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import Platform from '../../../layouts/Platform.astro';
 import MissionPreview from '../../../components/MissionPreview.astro';
 import { db, missions } from '../../../db';
-import { guideSections, previewMission, renderGuide } from '../../../lib/missions';
+import { guideSections, isLive, previewMission, renderGuide } from '../../../lib/missions';
 import { acceptingSubmissions, hasExtraGrace, missionWindow, windowState } from '../../../lib/schedule';
 import { canSubmit, findSubmission, findTimeWaiver } from '../../../lib/submissions';
 
@@ -30,7 +30,7 @@ const state = windowState(window);
 const submission = await findSubmission(user.id, day);
 // missions stay hidden until they open (admins can always look), and
 // people who sent a project can come back to it
-if (!Astro.locals.isAdmin && !submission && (!mission.published || state === 'upcoming')) {
+if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upcoming')) {
   return Astro.redirect('/app/');
 }
 
@@ -66,7 +66,7 @@ const submitHref = `/app/mission/${day}/submit`;
 // (no Slack ID, a banned account)
 const closedLabel =
   state === 'upcoming' ? 'Not open yet'
-  : state === 'closed' || !mission.published || cantSubmit === 'This mission is closed.' ? 'Submissions closed'
+  : state === 'closed' || !isLive(mission) || cantSubmit === 'This mission is closed.' ? 'Submissions closed'
   : "Can't submit";
 
 // next to the day: "Shipped!" once you've sent your project; otherwise a
@@ -140,7 +140,8 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
         ) : (
           <span class="mission-time">{shipped ? 'Shipped!' : hasExtraGrace(window) && acceptingSubmissions(window) ? 'EXTENDED FOR ONE HOUR' : 'Shipping closed'}</span>
         )}
-        {!mission.published && <span class="mission-note">Not published yet: only admins can see this</span>}
+        {!mission.published ? <span class="mission-note">Not published yet: only admins can see this</span>
+          : mission.held && <span class="mission-note">On hold: only admins can see this until it's released</span>}
       </div>
 
       <!-- today's mission (shipping open right now): a candy-cane border, with

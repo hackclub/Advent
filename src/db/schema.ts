@@ -134,6 +134,13 @@ export const missions = pgTable('missions', {
   slackBot: boolean('slack_bot').notNull().default(false),
   /** unpublished missions never open, even on their date */
   published: boolean('published').notNull().default(false),
+  /** on hold: a published mission that doesn't open, even once its time
+   *  comes, until an admin releases it (the hold button at
+   *  /admin/missions/N), for when it isn't ready on time */
+  held: boolean('held').notNull().default(false),
+  /** when its hold was last lifted, so a late release still gets its
+   *  Slack announcement */
+  releasedAt: timestamp('released_at', { withTimezone: true }),
   ...timestamps,
 });
 

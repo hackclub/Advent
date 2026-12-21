@@ -18,13 +18,13 @@ const published = missions.filter((m) => m.published).length;
 <Admin title="Missions" section="missions" subtitle={`${published} of ${missions.length} published`}>
   <div class="mission-grid">
     {missions.map((m) => {
-      const state = m.published ? windowState(missionWindow(m.date), now) : 'draft';
+      const state = !m.published ? 'draft' : m.held ? 'held' : windowState(missionWindow(m.date), now);
       const d = byDay.get(m.day);
       return (
         <article class:list={['card', 'mission', { 'is-open': state === 'open' }]}>
           <div class="top">
             <span class="day">Day {m.day} · {dateLabel(m.date)}</span>
-            <span class={`pill ${state}`}>{state === 'open' ? 'Open now' : state === 'draft' ? 'Draft' : state === 'upcoming' ? 'Upcoming' : 'Closed'}</span>
+            <span class={`pill ${state}`}>{state === 'open' ? 'Open now' : state === 'draft' ? 'Draft' : state === 'held' ? 'On hold' : state === 'upcoming' ? 'Upcoming' : 'Closed'}</span>
           </div>
           <h3>{m.title} {m.cad && <span class="tag">CAD</span>}{m.hardware && <span class="tag">Hardware</span>}</h3>
           {m.authorName && <span class="muted">Guide by @{m.authorName}</span>}

@@ -117,6 +117,7 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .pill.open { background: #e2f0da; color: var(--green); }
 .pill.upcoming { background: #e3ebf8; color: var(--blue); }
 .pill.closed, .pill.draft { background: #eee3d6; color: var(--grey); }
+.pill.held { background: #fbefd6; color: var(--amber); }
 .pill.plain::before { display: none; }
 .tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; font-weight: 700; background: #f2e2cc; color: var(--soft); vertical-align: middle; }
 

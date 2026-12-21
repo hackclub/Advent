@@ -232,6 +232,13 @@
       "when": 1797800209638,
       "tag": "0032_lapse_hackatime_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797828284468,
+      "tag": "0033_mission_hold",
+      "breakpoints": true
     }
   ]
 }

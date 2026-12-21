@@ -50,6 +50,16 @@ if (form && action === 'waive') {
   waiverNotice = 'Waiver removed.';
 }
 
+// hold: a published mission doesn't open, even once its time comes, until
+// it's released (for when it isn't ready on time). Its own little form, so
+// it changes nothing else.
+if (form && (action === 'hold' || action === 'release')) {
+  const held = action === 'hold';
+  const changes = held ? { held } : { held, releasedAt: new Date() };
+  Object.assign(mission, changes);
+  await db.update(missions).set(changes).where(eq(missions.day, day));
+}
+
 if (form && action === 'save') {
   const changes = missionFromForm(form);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(changes.date)) error = 'Pick a date.';
@@ -79,7 +89,7 @@ const waivers = await db
 <Admin
   title={mission.title || `Day ${day}`}
   section="missions"
-  subtitle={`Day ${day} · ${mission.date}${mission.published ? '' : ' · draft'}`}
+  subtitle={`Day ${day} · ${mission.date}${!mission.published ? ' · draft' : mission.held ? ' · on hold' : ''}`}
   back={{ href: '/admin/missions/', label: 'Missions' }}
   wide
 >
@@ -231,9 +241,19 @@ const waivers = await db
             <input type="checkbox" name="published" checked={mission.published}>
             <span><strong>Published</strong> <span class="muted">(unpublished missions never open)</span></span>
           </label>
+          <button
+            type="submit"
+            form="hold-form"
+            class:list={['small', { ghost: !mission.held }]}
+            title={mission.held ? 'Let it open (now, if its time has come)' : "Keep it from opening, even once its time comes, until it's released"}
+          >{mission.held ? 'On hold: release it' : 'Hold release'}</button>
           <span class="save-state" aria-live="polite"><span class="if-clean">All changes saved</span><span class="if-dirty">Unsaved changes</span></span>
           <button type="submit">Save</button>
         </div>
+      </form>
+      <!-- the hold button in the save bar posts this, not the editor's form -->
+      <form id="hold-form" method="post" hidden>
+        <input type="hidden" name="action" value={mission.held ? 'release' : 'hold'}>
       </form>
 
       <!-- waivers: someone forgot to record their time (Lapse, Hackatime) but

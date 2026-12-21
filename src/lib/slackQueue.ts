@@ -6,7 +6,7 @@
 // carries on with anything left queued after a restart. The middleware starts it on the first request.
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db, slackMessages } from '../db';
-import { allMissions } from './missions';
+import { allMissions, isLive } from './missions';
 import { missionWindow, windowState } from './schedule';
 import { postMessage } from './slack';
 import { kickEmails, queueAfternoonEmails, requeueStuckEmails } from './email';
@@ -95,12 +95,14 @@ export function kickQueue(): void {
 async function checkMissions(): Promise<void> {
   const now = new Date();
   for (const m of await allMissions()) {
-    if (!m.published) continue;
+    if (!isLive(m)) continue;
     const w = missionWindow(m.date);
     if (windowState(w, now) !== 'open') continue;
-    // announce in its first 2 hours only, so turning announcements on
-    // late in a day doesn't post about a mission that opened long ago
-    if (now.getTime() - w.start.getTime() < 2 * 3600_000) await queueAnnouncement(m.day, m.title);
+    // announce in its first 2 hours only (counted from its release, if it
+    // was held past its opening), so turning announcements on late in a
+    // day doesn't post about a mission that opened long ago
+    const opened = Math.max(w.start.getTime(), m.releasedAt?.getTime() ?? 0);
+    if (now.getTime() - opened < 2 * 3600_000) await queueAnnouncement(m.day, m.title);
     await queueAfternoonReminders(m.day, m.title, w, now);
     // a problem with email mustn't hold up the Slack reminders
     await queueAfternoonEmails(m.day, m.title, w, now).catch((error) => console.error(`[email] 3pm emails failed: ${error}`));

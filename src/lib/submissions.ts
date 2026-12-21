@@ -11,6 +11,7 @@ import { lapseApiEnabled, LapseError, timelapseOptions, type TimelapseOption } f
 import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, slackBotChecks } from './shipChecks';
 import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelFiles';
 import { acceptingSubmissions, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE } from './schedule';
+import { isLive } from './missions';
 import { deleteObject, isOurScreenshot } from './storage';
 import type { FeatureCheckResult, SubmissionDraftFields } from '../db/schema';
 
@@ -117,7 +118,7 @@ export async function findTimeWaiver(userId: string, day: number): Promise<TimeW
 export function canSubmit(user: User, mission: Mission, existing: Submission | null, waiver?: TimeWaiver | null): string | null {
   if (user.bannedAt) return "Your account can't submit missions. Ask in #advent if you think that's a mistake.";
   if (!user.slackId) return 'Your Hack Club account has no Slack ID linked, which submissions need.';
-  if (!mission.published) return 'This mission is closed.';
+  if (!isLive(mission)) return 'This mission is closed.';
   if (existing && existing.status !== 'changes') return "You've already sent this mission.";
   // after "changes", it can be sent again even once the day is over:
   // the time still has to come from the original 24 hours
@@ -134,7 +135,7 @@ export function canUndo(user: User, mission: Mission, existing: Submission | nul
   if (!existing) return "You haven't sent this mission.";
   if (user.bannedAt) return "Your account can't change submissions.";
   if (existing.status !== 'in_review') return 'This one has already been reviewed.';
-  if (!mission.published || !acceptingSubmissions(missionWindow(mission.date))) {
+  if (!isLive(mission) || !acceptingSubmissions(missionWindow(mission.date))) {
     return "This mission has closed, so it can't be taken back any more.";
   }
   return null;

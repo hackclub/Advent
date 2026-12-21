@@ -7,7 +7,7 @@ import Admin from '../../layouts/Admin.astro';
 import AriAction from '../../components/AriAction.astro';
 import { db, submissions, users } from '../../db';
 import { ariConfigured } from '../../lib/ari';
-import { allMissions } from '../../lib/missions';
+import { allMissions, isLive } from '../../lib/missions';
 import { formatDuration } from '../../lib/hackatime';
 import { MISSION_TIME_ZONE, missionWindow, windowState } from '../../lib/schedule';
 import { joinedCount } from '../../lib/rsvps';
@@ -33,8 +33,8 @@ const [missions, byDay, total, statusCounts, hours, joined] = await Promise.all(
 
 const now = new Date();
 const withWindow = missions.map((m) => ({ m, w: missionWindow(m.date) }));
-const live = withWindow.find(({ m, w }) => m.published && windowState(w, now) === 'open');
-const next = withWindow.find(({ m, w }) => m.published && windowState(w, now) === 'upcoming');
+const live = withWindow.find(({ m, w }) => isLive(m) && windowState(w, now) === 'open');
+const next = withWindow.find(({ m, w }) => isLive(m) && windowState(w, now) === 'upcoming');
 const liveStats = live ? byDay.get(live.m.day) : undefined;
 
 const maxDay = Math.max(1, ...[...byDay.values()].map((d) => d.total));

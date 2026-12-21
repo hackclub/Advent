@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import Platform from '../../layouts/Platform.astro';
 import AdventLogo from '../../components/AdventLogo.astro';
 import { db, submissions } from '../../db';
-import { allMissions } from '../../lib/missions';
+import { allMissions, isLive } from '../../lib/missions';
 import { missionWindow, windowState } from '../../lib/schedule';
 
 export const prerender = false;
@@ -22,9 +22,9 @@ const sent = new Set(
 //   'past'   - you shipped to it (green), or its day is over without you
 //              shipping (red): already open, and its mission can still be
 //              looked at
-//   'closed' - not opened yet (or not published)
+//   'closed' - not opened yet (or not published, or on hold)
 const doors = missions.map((m) => {
-  const state = m.published ? windowState(missionWindow(m.date)) : 'upcoming';
+  const state = isLive(m) ? windowState(missionWindow(m.date)) : 'upcoming';
   // shipped to it (you can only ship on its own day): open and green, even
   // if that day isn't over yet
   const door = sent.has(m.day) ? 'past' : state === 'open' ? 'today' : state === 'closed' ? 'past' : 'closed';
@@ -43,7 +43,7 @@ const stickers = shuffled.slice(0, Math.random() < 0.5 ? 1 : 2);
 // none is on right now, to when the next one opens (nothing after the last)
 const now = new Date();
 const windows = missions
-  .filter((m) => m.published)
+  .filter((m) => isLive(m))
   .map((m) => ({ day: m.day, ...missionWindow(m.date) }));
 const current = windows.find((w) => w.start <= now && now < w.end);
 const next = windows.filter((w) => w.start > now).sort((a, b) => +a.start - +b.start)[0];

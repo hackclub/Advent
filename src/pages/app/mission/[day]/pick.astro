@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import Platform from '../../../../layouts/Platform.astro';
 import MissionPreview from '../../../../components/MissionPreview.astro';
 import { db, missions } from '../../../../db';
-import { previewMission, renderGuide } from '../../../../lib/missions';
+import { isLive, previewMission, renderGuide } from '../../../../lib/missions';
 import { missionWindow, windowState } from '../../../../lib/schedule';
 import { findSubmission } from '../../../../lib/submissions';
 
@@ -26,7 +26,7 @@ if (!mission.expertGuide.trim()) return Astro.redirect(`/app/mission/${day}/`);
 // always look), and people who sent a project can come back to it
 const state = windowState(missionWindow(mission.date));
 const submission = await findSubmission(user.id, day);
-if (!Astro.locals.isAdmin && !submission && (!mission.published || state === 'upcoming')) {
+if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upcoming')) {
   return Astro.redirect('/app/');
 }
 
@@ -50,7 +50,8 @@ const cards = (['beginner', 'expert'] as const).map((version) => ({
   </Fragment>
 
   <div class="mission mission-choose">
-    {!mission.published && <p class="mission-note">Not published yet: only admins can see this</p>}
+    {!mission.published ? <p class="mission-note">Not published yet: only admins can see this</p>
+      : mission.held && <p class="mission-note">On hold: only admins can see this until it's released</p>}
     <div class="mission-choose-head">
       <h1>Pick your guide!</h1>
       <p>Don't worry, you can switch at any time :)</p>
