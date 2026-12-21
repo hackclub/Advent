@@ -115,9 +115,10 @@ const columns: { key: string; label: string; title?: string }[] = [
     )}
   </section>
 
-  <section class="card flush">
+  <section class="card flush" id="people">
     <div class="card-head"><h2>People</h2><span class="muted">{distinct} attached to a club</span></div>
-    <form class="filters" method="get" style="padding:0 20px 14px">
+    {/* #people: searching comes back to this table, not the top of the page */}
+    <form class="filters" method="get" action="/admin/clubs/#people" style="padding:0 20px 14px">
       <label class="grow">Search
         <input type="search" name="q" value={f.q} placeholder="Name, email, Slack ID or club">
       </label>
@@ -134,7 +135,7 @@ const columns: { key: string; label: string; title?: string }[] = [
         </select>
       </label>
       <button type="submit">Filter</button>
-      {filtered && <a class="button ghost" href="/admin/clubs/">Clear</a>}
+      {filtered && <a class="button ghost" href="/admin/clubs/#people">Clear</a>}
     </form>
     {people.length ? (
       <div class="table-wrap">
