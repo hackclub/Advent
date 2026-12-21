@@ -61,17 +61,44 @@ export async function usedTimelapses(userId: string, day: number): Promise<Map<s
   return used;
 }
 
+/** The time each Hackatime project this person picked directly (not
+ *  through timelapses) with another day's mission was counted for: that
+ *  mission's window, through its grace. */
+async function pickedProjectWindows(userId: string, day: number): Promise<Map<string, { day: number; start: Date; end: Date }[]>> {
+  const rows = await db
+    .select({ day: submissions.day, projects: submissions.hackatimeProjects, start: submissions.windowStart, end: submissions.windowEnd })
+    .from(submissions)
+    .where(and(eq(submissions.userId, userId), ne(submissions.day, day)));
+  const windows = new Map<string, { day: number; start: Date; end: Date }[]>();
+  for (const row of rows) {
+    const counted = { day: row.day, start: row.start, end: submitsUntil({ start: row.start, end: row.end }) };
+    for (const p of row.projects) windows.set(p, [...(windows.get(p) ?? []), counted]);
+  }
+  return windows;
+}
+
 /** The timelapses this person can pick for a day's mission: every one
  *  recorded since time tracking started (13 December, so one that crosses
- *  midnight is fine), except ones already sent with another day's mission
- *  and ones synced to a Hackatime project that was. Newest first. */
+ *  midnight is fine), except ones already sent with another day's mission.
+ *  Lapse puts all of someone's timelapses into whichever Hackatime project
+ *  they choose, often the same one every day, so a timelapse whose project
+ *  went with another mission still counts, as long as that mission didn't
+ *  count it: its project was picked directly (Hackatime time in that
+ *  mission's window) and the timelapse could overlap that window. Newest
+ *  first. */
 export async function availableTimelapses(user: User, day: number, end: Date): Promise<TimelapseOption[]> {
-  const [timelapses, usedT, usedP] = await Promise.all([
+  const [timelapses, usedT, picked] = await Promise.all([
     timelapseOptions(user, localMidnight(TRACKING_START_DATE, MISSION_TIME_ZONE), end),
     usedTimelapses(user.id, day),
-    usedProjects(user.id, day),
+    pickedProjectWindows(user.id, day),
   ]);
-  return timelapses.filter((t) => !usedT.has(t.id) && !(t.hackatimeProject && usedP.has(t.hackatimeProject)));
+  // Lapse's createdAt may be when it started or when it stopped: take
+  // both, so the span is wide enough either way
+  const overlaps = (t: TimelapseOption, w: { start: Date; end: Date }) =>
+    t.createdAt.getTime() - t.seconds * 1000 < w.end.getTime() && t.createdAt.getTime() + t.seconds * 1000 > w.start.getTime();
+  return timelapses.filter(
+    (t) => !usedT.has(t.id) && !(t.hackatimeProject && picked.get(t.hackatimeProject)?.some((w) => overlaps(t, w))),
+  );
 }
 
 /** An admin's waiver for this person on this day, if there is one: of the
@@ -420,7 +447,8 @@ export async function submitMission(
   const end = now < submitsUntil(window) ? now : submitsUntil(window);
   if (timelapseIds.length) {
     // Lapse timelapses: theirs, recorded since tracking started, and not
-    // sent (themselves or their Hackatime project) with another mission;
+    // sent (themselves, or as time in their Hackatime project) with
+    // another mission;
     // the time is their durations added up
     const used = await usedTimelapses(user.id, mission.day);
     const reused = timelapseIds.find((t) => used.has(t));
@@ -431,7 +459,7 @@ export async function submitMission(
       const options = new Map((await availableTimelapses(user, mission.day, end)).map((t) => [t.id, t]));
       const picked = timelapseIds.map((t) => options.get(t));
       if (picked.some((t) => !t)) {
-        return { ok: false, error: "One of those timelapses can't be sent with this mission: it's from before 13 December, or its Hackatime project already went with another day." };
+        return { ok: false, error: "One of those timelapses can't be sent with this mission: it's from before 13 December, or its time already went with another day." };
       }
       // Ari gets this as program-added time (src/lib/ari.ts), not as
       // Hackatime projects, so it isn't counted twice

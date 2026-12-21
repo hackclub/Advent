@@ -352,7 +352,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             {skipTime
               ? <Fragment>An organizer has let you submit this one without the time check, so picking {asks.lapse ? 'Lapse recordings' : 'Hackatime projects'} below is optional.</Fragment>
               : asks.lapseApi
-              ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {HACKATIME_MIN_MINUTES} minutes. Timelapses (and their Hackatime projects) can only go with one mission.</Fragment>
+              ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {HACKATIME_MIN_MINUTES} minutes. Each timelapse can only go with one mission.</Fragment>
               : asks.lapse
               ? <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes recorded on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> today: this mission's time only counts from Lapse recordings.</Fragment>
               : <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes on Hackatime today.</Fragment>}
