@@ -325,6 +325,92 @@ body.platform {
   .door .door-prize-image { transition: none; }
 }
 
+/* ----- Today's door, once it's open (class "door-current") -----
+   The same candy-cane border as today's mission card (.mission-card-today):
+   red and cream stripes sliding round, just inside the door's edge, over
+   everything in it. It draws itself on as the door opens, growing out of
+   the top-left corner: along the top and down the left side at once, then
+   down the right and along the bottom, meeting in the bottom-right corner.
+   (A circle centred on the top-left corner, growing until it reaches the
+   far corner: --frame-reach, 0 to 100% of that distance.)
+   It's the door's ::after (the front page's outline; hidden on the other
+   doors here): stripes, with a mask of three layers, from the bottom: all
+   of it, less the inside (leaving a 6-wide frame), and only as far as the
+   circle has reached. ".platform .door" beats the rules above that hide
+   or fade ::after. */
+@property --frame-reach {   /* so it can be animated (without it, the frame is just there) */
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+.platform .door.door-current.opened::after,
+.calendar-settled:has(.door-current.opened)::after {
+  -webkit-mask:
+    radial-gradient(farthest-corner at 0 0, #000 var(--frame-reach), transparent 0),
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: source-in, xor;
+          mask:
+    radial-gradient(farthest-corner at 0 0, #000 var(--frame-reach), transparent 0),
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+          mask-composite: intersect, exclude;
+}
+.platform .door.door-current.opened::after {
+  display: block;
+  opacity: 1;
+  z-index: 3;
+  border: 0;
+  padding: calc(6 * var(--u));
+  background: repeating-linear-gradient(
+    45deg,
+    #c83f34 0 calc(8 * var(--u)),
+    #fbeedd calc(8 * var(--u)) calc(16 * var(--u))   /* 16 = one red + one cream stripe */
+  ) 0 0 / calc(16 * 1.41421 * var(--u)) calc(16 * 1.41421 * var(--u));   /* one pair per tile, so tiles join */
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #a10d15;   /* a thin dark-red edge round the outside */
+  animation:
+    door-candy-cane 3s linear infinite,
+    frame-draw 0.9s cubic-bezier(0.45, 0, 0.25, 1) 0.2s both;   /* 0.2s: once the door has started fading */
+}
+@keyframes door-candy-cane {
+  to { background-position: calc(16 * 1.41421 * var(--u)) 0; }
+}
+@keyframes frame-draw {
+  from { --frame-reach: 0%; }
+  to   { --frame-reach: 100%; }
+}
+
+/* phones: the zoom cuts off the door's edges (CROP in the script), so the
+   frame goes round the zoomed window instead, drawn once the zoom is over
+   ("calendar-settled") and the door is open (straight away if it opened in
+   the run, or when you tap it). The door's own frame isn't shown on
+   phones. In px, as the window isn't scaled. (The phone sizes are the same
+   as PHONE in the script.) */
+@media (max-width: 900px), (max-height: 540px) {
+  .platform .door.door-current.opened::after { display: none; }
+}
+.calendar-settled:has(.door-current.opened)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  padding: 13px;   /* the frame's thickness */
+  background: repeating-linear-gradient(45deg, #c83f34 0 12px, #fbeedd 12px 24px) 0 0 / calc(24px * 1.41421) calc(24px * 1.41421);   /* 24 = one red + one cream stripe */
+  box-shadow: inset 0 0 0 2.5px #a10d15;
+  animation:
+    window-candy-cane 3s linear infinite,
+    frame-draw 0.9s cubic-bezier(0.45, 0, 0.25, 1) 0.2s both;
+}
+@keyframes window-candy-cane {
+  to { background-position: calc(24px * 1.41421) 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .platform .door.door-current.opened::after,
+  .calendar-settled:has(.door-current.opened)::after { animation: none; }   /* the frame's just there */
+}
+
 /* ----- Past days' doors (class "door-past") -----
    Open, and you can still click through to the mission. Diagonal stripes
    slide slowly across them, like a Minecraft world border: red if you
@@ -1232,6 +1318,51 @@ body.platform-mission {
   border: 3px solid #d9bdb0;
   border-radius: 8px;
   color: #c83f34;
+}
+
+/* today's mission: a candy-cane border (red and cream stripes, like the
+   "Day 1" tab) slowly sliding round, and "Today's mission" in a red tag
+   in the middle of its bottom edge (the top has the countdown above it). The card's own white is painted only
+   inside the border (padding-box), the stripes under the border. */
+.mission-card-today {
+  position: relative;
+  border: calc(7 * var(--u)) solid transparent;
+  background:
+    linear-gradient(#fffdfd, #fffdfd) padding-box,
+    repeating-linear-gradient(
+      45deg,
+      #c83f34 0 calc(10 * var(--u)),
+      #fbeedd calc(10 * var(--u)) calc(20 * var(--u))   /* 20 = one red + one cream stripe */
+    ) border-box;
+  background-size: auto, calc(20 * 1.41421 * var(--u)) calc(20 * 1.41421 * var(--u));   /* one pair per tile, so tiles join */
+  box-shadow: 0 0 0 calc(2 * var(--u)) #a10d15, 0 calc(4 * var(--u)) calc(14 * var(--u)) rgba(161, 13, 21, 0.25);
+  animation: candy-cane 3s linear infinite;
+}
+@keyframes candy-cane {
+  from { background-position: 0 0, 0 0; }
+  to   { background-position: 0 0, calc(20 * 1.41421 * var(--u)) 0; }
+}
+.mission-card-today::before {
+  content: "Today's mission";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% calc(50% + 3.5 * var(--u));   /* centred on the border (half of its 7) */
+  padding: calc(3 * var(--u)) calc(14 * var(--u)) calc(1 * var(--u));
+  background: #c83f34;
+  border: calc(2 * var(--u)) solid #a10d15;
+  border-radius: 999px;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: max(14px, calc(17 * var(--u)));
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fbeedd;
+  white-space: nowrap;
+}
+/* room under the card for the tag's lower half */
+.mission-card-today + .mission-row { margin-top: calc(28 * var(--u)); }
+@media (prefers-reduced-motion: reduce) {
+  .mission-card-today { animation: none; }
 }
 
 .mission-top {

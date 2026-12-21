@@ -72,12 +72,15 @@ const countdown = current
          doors get "door-today door-past": the same door, opened by the script
          below as the page loads (every door starts closed, then the past ones
          open one after another), with moving stripes over it (sending projects is closed): green if
-         you shipped that day ("door-shipped"), red if you missed it. Inside,
+         you shipped that day ("door-shipped"), red if you missed it.
+         Today's door (open for shipping right now, shipped to or not) also
+         gets "door-current": a candy-cane border, like today's mission
+         card on its mission page. Inside,
          the link to that day's mission, with the mission's picture above it if it
          has one. -->
     {doors.map(({ day, door, sent, image }) =>
       door === 'today' ? (
-        <div class={`door door-${day} door-today`} role="button" tabindex="0" aria-label={`Open day ${day}`} data-day={day}>
+        <div class={`door door-${day} door-today${day === current?.day ? ' door-current' : ''}`} role="button" tabindex="0" aria-label={`Open day ${day}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt={`Day ${day}`}>
           <a class="door-prize" href={`/app/mission/${day}/`} tabindex="-1" data-cover>
             {stickers.map((s, i) => (
@@ -89,7 +92,7 @@ const countdown = current
           </a>
         </div>
       ) : door === 'past' ? (
-        <div class={`door door-${day} door-today door-past${sent ? ' door-shipped' : ''}`} data-day={day}>
+        <div class={`door door-${day} door-today door-past${sent ? ' door-shipped' : ''}${day === current?.day ? ' door-current' : ''}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt="">
           <a class="door-prize" href={`/app/mission/${day}/`} tabindex="-1" data-cover>
             {image && <img class="door-prize-image" src={image} alt="" loading="lazy" decoding="async">}

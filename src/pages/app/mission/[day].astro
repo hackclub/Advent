@@ -143,7 +143,9 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
         {!mission.published && <span class="mission-note">Not published yet: only admins can see this</span>}
       </div>
 
-      <div class="mission-card">
+      <!-- today's mission (shipping open right now): a candy-cane border, with
+           "Today's mission" on its bottom edge (platform.css, .mission-card-today) -->
+      <div class={`mission-card${state === 'open' ? ' mission-card-today' : ''}`}>
         <div class="mission-top">
           <div class="mission-intro">
             <h1>{mission.title}</h1>
