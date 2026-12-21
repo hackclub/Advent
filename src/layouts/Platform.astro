@@ -114,6 +114,10 @@ const settingsHref = here.startsWith('/app/settings')
     </div>
   )}
 
+  <!-- light snow falling behind everything (src/scripts/alive.ts). Kept
+       across page changes, so it doesn't start over -->
+  <canvas class="platform-snow" transition:persist="platform-snow" aria-hidden="true"></canvas>
+
   <main class="dash">
 
     <!-- ===== LEFT COLUMN ===== -->
@@ -125,10 +129,12 @@ const settingsHref = here.startsWith('/app/settings')
       {!mission && <Fragment>
 
       <!-- days complete, with the snowman sitting on the snow on top -->
-      <div class="progress-card">
+      <div class="progress-card" data-done={daysDone} data-total={totalDays}>
         <div class="snowman">
           <img src="/assets/snowman-240.webp" alt="">
         </div>
+        <!-- what the snowman says (src/scripts/alive.ts picks the lines) -->
+        <div class="snowman-bubble" aria-hidden="true"><p></p></div>
         <!-- the snow on top of the card (your vector) -->
         <svg class="snow-cap" viewBox="0 0 385 104" aria-hidden="true">
           <path d="M46.0126 7.15409C9.5126 7.15409 18.5126 22.653 8.01273 30.153C-10.4874 36.653 13.0126 59.1529 46.0126 57.6529C73.0126 53.6529 101.013 62.6529 126.513 57.6529C165.044 52.5255 194.513 70.1529 221.013 61.6529C234.013 53.1529 254.513 49.6529 259.513 55.1529C273.93 67.1737 269.013 104.153 282.513 102.153C291.013 102.153 289.513 67.6529 299.513 61.6529C309.513 55.6529 308.013 85.153 315.513 85.153C325.513 87.153 323.013 57.6529 330.513 55.1529C339.013 43.6529 409.013 69.1538 372.513 41.6538C365.244 36.1773 375.27 28.647 342.513 24.6538C322.013 22.1549 312.513 4.65357 259.513 10.6538C222.013 19.1549 163.013 -10.3459 46.0126 7.15409Z" fill="#F2F1F8" stroke-width="3" stroke="#D0CEDD"/>
@@ -267,6 +273,7 @@ const settingsHref = here.startsWith('/app/settings')
   <!-- the music player's code. Runs once: the player stays as you move between pages -->
   <script>
     import '../scripts/player';
+    import '../scripts/alive';
   </script>
 
   <!-- the logo's entrance (runs once): the first time a page with the logo

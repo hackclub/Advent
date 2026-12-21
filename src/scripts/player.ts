@@ -104,6 +104,8 @@ if (root && playlist && !root.dataset.ready) {
   function showPlaying(playing: boolean) {
     icon.setAttribute('d', playing ? PAUSE_ICON : PLAY_ICON);
     toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    // the snowman dances while it plays (platform.css, src/scripts/alive.ts)
+    document.documentElement.dataset.music = playing ? 'playing' : '';
   }
 
   // click or drag along a bar: calls change() with 0 to 1 as it moves

@@ -48,9 +48,9 @@ const windows = missions
 const current = windows.find((w) => w.start <= now && now < w.end);
 const next = windows.filter((w) => w.start > now).sort((a, b) => +a.start - +b.start)[0];
 const countdown = current
-  ? { text: `Day ${current.day} ends in`, until: current.end.toISOString() }
+  ? { text: `Day ${current.day} ends in`, until: current.end.toISOString(), day: current.day, kind: 'ends' }
   : next
-    ? { text: `Day ${next.day} opens in`, until: next.start.toISOString() }
+    ? { text: `Day ${next.day} opens in`, until: next.start.toISOString(), day: next.day, kind: 'opens' }
     : null;
 ---
 <Platform title="Calendar" current="calendar">
@@ -60,9 +60,10 @@ const countdown = current
   </a>
   <!-- ===== CALENDAR ===== -->
   <div class="calendar">
-    <!-- the countdown, just above the calendar (kept ticking by the script below) -->
+    <!-- the countdown, just above the calendar (kept ticking by the script below).
+         data-day and data-kind are for the snowman's lines (src/scripts/alive.ts) -->
     {countdown && (
-      <p class="calendar-countdown" data-until={countdown.until}>{countdown.text} <span>--:--:--</span>!</p>
+      <p class="calendar-countdown" data-until={countdown.until} data-day={countdown.day} data-kind={countdown.kind}>{countdown.text} <span>--:--:--</span>!</p>
     )}
     <!-- the window and the art inside it: on phones, the last step of the
          opening run zooms the art in on today's door (script below) -->
@@ -128,6 +129,8 @@ const countdown = current
 
   // the countdown above the calendar: hours:minutes:seconds left. When it
   // reaches zero the page reloads, to show the next day's doors.
+  // Each digit is its own <span>, and drops into place when it changes. In
+  // the last hour of a day, the countdown glows and pulses (platform.css).
   let ticker: ReturnType<typeof setInterval> | undefined;
   document.addEventListener('astro:page-load', () => {
     clearInterval(ticker);
@@ -135,10 +138,35 @@ const countdown = current
     if (!countdown) return;
     const until = new Date(countdown.dataset.until!).getTime();
     const digits = countdown.querySelector('span')!;
+    const flip = !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const pad = (n: number) => String(n).padStart(2, '0');
+    let showing = '';
+    const render = (value: string) => {
+      // first time, or the hours lost a digit: build the spans afresh
+      if (value.length !== showing.length) {
+        digits.replaceChildren(...[...value].map((char) => {
+          const span = document.createElement('span');
+          span.className = char === ':' ? 'countdown-colon' : 'countdown-digit';
+          span.textContent = char;
+          return span;
+        }));
+      } else {
+        [...value].forEach((char, i) => {
+          if (char === showing[i]) return;
+          const span = digits.children[i] as HTMLElement;
+          span.textContent = char;
+          if (flip) span.animate([
+            { transform: 'translateY(-45%)', opacity: 0 },
+            { transform: 'none', opacity: 1 },
+          ], { duration: 300, easing: 'cubic-bezier(.2,.9,.3,1.25)' });
+        });
+      }
+      showing = value;
+    };
     const tick = () => {
       const left = Math.max(0, Math.floor((until - Date.now()) / 1000));
-      digits.textContent = `${pad(Math.floor(left / 3600))}:${pad(Math.floor(left / 60) % 60)}:${pad(left % 60)}`;
+      render(`${pad(Math.floor(left / 3600))}:${pad(Math.floor(left / 60) % 60)}:${pad(left % 60)}`);
+      countdown.classList.toggle('countdown-urgent', countdown.dataset.kind === 'ends' && left < 3600);
       if (!left) { clearInterval(ticker); setTimeout(() => location.reload(), 1500); }
     };
     tick();

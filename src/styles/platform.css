@@ -2143,7 +2143,11 @@ body.platform-prizes .events { visibility: hidden; }
     gap: 10px;
     padding: 10px 12px;
   }
-  body.platform:not(.platform-mission) .snow-cap, body.platform:not(.platform-mission) .snowman-talk { display: none; }
+  body.platform:not(.platform-mission) .snow-cap { display: none; }
+  /* the snowman's bubble: above the card, its tail pointing down at him */
+  body.platform:not(.platform-mission) .snowman-bubble { left: 4px; bottom: calc(100% + 12px); max-width: min(280px, 90vw); padding: 7px 12px 8px; border-width: 2px; border-radius: 12px; transform-origin: 30px 100%; }
+  body.platform:not(.platform-mission) .snowman-bubble p { font-size: 14px; }
+  body.platform:not(.platform-mission) .snowman-bubble::after { left: 24px; bottom: -7px; width: 11px; height: 11px; border-width: 0 2px 2px 0; }
   body.platform:not(.platform-mission) .snowman { position: static; width: 50px; }
   body.platform:not(.platform-mission) .progress-count { font-size: 32px; }
   body.platform:not(.platform-mission) .progress-label { margin: 0; font-size: 19px; }
@@ -3026,4 +3030,153 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   }
   .door-prize-button { animation-duration: 6s; }
   @keyframes stripes-drift { to { background-position: calc(var(--stripe) * 1.41421) 0; } }
+
+  /* the snowman dances while the music plays (src/scripts/player.ts sets
+     data-music). 1.2s = two beats of 0.6s, a bounce on each */
+  html[data-music="playing"] .snowman img { animation: snowman-dance 1.2s ease-in-out infinite; }
+  @keyframes snowman-dance {
+    0%, 100% { transform: rotate(-6deg) scale(1.03, 0.96); }
+    25%      { transform: translateY(-6%) rotate(0deg) scale(0.98, 1.03); }
+    50%      { transform: rotate(6deg) scale(1.03, 0.96); }
+    75%      { transform: translateY(-6%) rotate(0deg) scale(0.98, 1.03); }
+  }
+
+  /* the countdown pulses in the last hour of a day (it glows: see below) */
+  .countdown-urgent { animation: countdown-pulse 1s ease-in-out infinite; }
+  @keyframes countdown-pulse { 50% { scale: 1.04; } }
+
+  /* the doors that aren't open yet rattle when you hover them, as if locked */
+  .platform .door:not(.door-today):hover { animation: door-locked 0.45s ease-in-out; }
+  @keyframes door-locked {
+    0%, 100% { translate: 0 0; }
+    15% { translate: -1.5% 0; }
+    35% { translate: 1.3% 0; }
+    55% { translate: -0.9% 0; }
+    75% { translate: 0.5% 0; }
+  }
+
+  /* toys (src/scripts/alive.ts): click the bow to spin it, the hat to swing it */
+  .menu-bow,
+  .profile-hat { pointer-events: auto; cursor: pointer; }
+
+  /* the door of a day you've just shipped: glows green and bounces twice */
+  .platform .door.door-celebrate { animation: door-cheer 0.9s ease-out 2; }
+  @keyframes door-cheer {
+    0%   { box-shadow: 0 0 0 0 rgba(140, 230, 120, 0.9); scale: 1.01; }
+    30%  { scale: 1.07; }
+    100% { box-shadow: 0 0 0 calc(18 * var(--u)) rgba(140, 230, 120, 0); scale: 1.01; }
+  }
+}
+
+/* ----- the talking snowman (src/scripts/alive.ts picks his lines) -----
+   A bubble above his head, like the landing page's, with its tail pointing
+   down at him. It pops in, stays a while, then pops away. His picture
+   reaches 146 above the card, but his head starts lower (the picture has
+   room above it, and he leans), so the bubble sits 136 up: the tail's tip
+   just above his head. (When he hops, he goes behind it.) */
+.snowman { cursor: pointer; }   /* click him: he hops and says something */
+.snowman-bubble {
+  position: absolute;
+  z-index: 11;                                 /* over the snowman */
+  left: 0;
+  bottom: calc(100% + 136 * var(--u));         /* just above his head */
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(230 * var(--u));             /* about the card's width */
+  padding: calc(7 * var(--u)) calc(11 * var(--u)) calc(8 * var(--u));
+  background: repeating-linear-gradient(45deg, #e8dcde 0 8px, #e1d3d5 8px 16px);
+  border: calc(2.5 * var(--u)) solid #c83f34;
+  border-radius: calc(12 * var(--u));
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.8;
+  transform-origin: calc(44 * var(--u)) 100%;  /* grows out of the tail */
+  transition: opacity 0.4s ease, scale 0.4s ease-in;
+}
+.snowman-bubble.show {
+  opacity: 1;
+  scale: 1;
+  transition: opacity 0.4s ease, scale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);   /* a little pop */
+}
+.snowman-bubble p {
+  margin: 0;
+  font-family: 'Tarif', Georgia, serif;
+  font-size: calc(14 * var(--u));
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #c83f34;
+}
+/* the tail: a square turned 45deg, half of it sticking out of the bottom
+   edge, pointing down at his head (44 across from the card's left) */
+.snowman-bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(38 * var(--u));
+  bottom: calc(-7 * var(--u));
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  background: #e5d8da;
+  border: solid #c83f34;
+  border-width: 0 calc(2.5 * var(--u)) calc(2.5 * var(--u)) 0;
+  rotate: 45deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowman-bubble, .snowman-bubble.show { scale: 1; transition: opacity 0.4s ease; }
+}
+
+/* ----- music notes drifting up from the player (src/scripts/alive.ts) ----- */
+.music-note {
+  position: fixed;
+  z-index: 8;                    /* over the round corner button (7) */
+  pointer-events: none;
+  font-family: Georgia, serif;
+  font-size: 22px;
+  line-height: 1;
+  color: #fbeedd;
+  text-shadow: 0 1px 0 #a10d15, 0 0 6px rgba(0, 0, 0, 0.25);
+}
+
+/* ----- the first load: the side columns are hidden until src/scripts/alive.ts
+   brings them in (while <html> has "logo-entering": see the logo above).
+   If the script never runs, they show after 3s anyway. */
+.logo-entering body:not(.platform-mission) :is(.progress-card, .dash-left .player, .menu, .events, .profile-wrap) {
+  animation: logo-wait 0s 3s backwards;
+}
+
+/* ----- snow falling behind everything (src/scripts/alive.ts draws it).
+   z-index -1: in front of the page's background, behind everything else */
+.platform-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* ----- the countdown's digits each drop into place when they change
+   (the script in src/pages/app/index.astro). In the last hour of a day it
+   turns gold and glows. */
+.countdown-digit { display: inline-block; }
+.calendar-countdown { transition: color 0.6s ease, text-shadow 0.6s ease; }
+.calendar-countdown.countdown-urgent {
+  color: #ffd77a;
+  text-shadow: 0 0 calc(14 * var(--u)) rgba(255, 190, 80, 0.6);
+}
+
+/* ----- confetti bursting out of a door you've just shipped ----- */
+.confetti {
+  position: fixed;
+  z-index: 20;
+  width: 9px;
+  height: 5px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+.confetti-star {
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
