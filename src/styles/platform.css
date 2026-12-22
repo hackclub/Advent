@@ -2765,6 +2765,10 @@ body.platform-prizes .events { visibility: hidden; }
 .submit-drop.has-image .submit-drop-text { display: none; }
 .submit-drop-text { color: #b98a80; font-weight: 700; }
 .upload-status { font-size: calc(14 * var(--u)); font-weight: 700; color: #9c7656; }
+/* music missions: the tune they uploaded, to listen to before sending */
+.submit-audio { display: flex; align-items: center; gap: calc(10 * var(--u)); margin-top: calc(8 * var(--u)); }
+.submit-audio[hidden] { display: none; }
+.submit-audio audio { flex: 1; min-width: 0; }
 
 /* the design files box (FilePond's <file-pond>), dressed like the screenshot box above */
 .submit-field file-pond {

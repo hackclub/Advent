@@ -126,6 +126,8 @@ export function missionFromForm(form: FormData) {
     slackBot: kind === 'slackBot',
     // asks "What did you make your own?" (required)
     askTwist: ticked('askTwist'),
+    // music missions: an optional "Your tune" box for a .wav
+    askAudio: ticked('askAudio'),
     published: ticked('published'),
   } satisfies Partial<Mission>;
 }

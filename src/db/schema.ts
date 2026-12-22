@@ -127,6 +127,9 @@ export const missions = pgTable('missions', {
   /** the submit form asks "What did you make your own?" (required), for
    *  guided missions where a copy of the tutorial isn't approved */
   askTwist: boolean('ask_twist').notNull().default(false),
+  /** the submit form has an optional "Your tune" box for a .wav file, for
+   *  music missions (served at /uploads/<id>.wav, like screenshots) */
+  askAudio: boolean('ask_audio').notNull().default(false),
   /** a Slack bot mission: the playable link is the public Slack channel the
    *  bot lives in, and the pre-ship checks look at that channel and ask
    *  opencode whether the bot does 2 things beyond its welcome message
@@ -198,6 +201,9 @@ export const submissions = pgTable(
     /** "What did you make your own?": their twist on the tutorial, on
      *  missions that ask (missions.askTwist) */
     twist: text('twist'),
+    /** music missions (missions.askAudio): the .wav of their tune, if they
+     *  sent one (optional): its address, /uploads/<id>.wav on this site */
+    audioUrl: text('audio_url'),
     /** missions with two versions of the guide: which one they followed,
      *  'beginner' or 'expert', or (picking Other) what they did instead,
      *  in their words */
@@ -267,6 +273,8 @@ export interface SubmissionDraftFields {
   lapseTimelapses?: string[];
   guideFeedback: string | null;
   twist: string | null;
+  /** music missions: their tune's .wav, if they sent one */
+  audioUrl?: string | null;
   guideTrack?: string | null;
   botFeatures: string | null;
   botLink: string | null;

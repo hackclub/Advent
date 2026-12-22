@@ -109,6 +109,8 @@ export async function sendToAri(
         s.description,
         s.guideTrack && `Guide I followed: ${s.guideTrack}`,
         s.twist && `What I made my own: ${s.twist}`,
+        // music missions: their tune, to listen to
+        s.audioUrl && `My tune (.wav): ${s.audioUrl}`,
         // Slack bot missions: the extra features, and what the checker found
         s.botLink && `My bot: ${s.botLink}`,
         s.botFeatures && `My bot's extra features: ${s.botFeatures}`,
@@ -158,6 +160,7 @@ export async function sendToAri(
         hardware_mission: m.hardware,   // its time is Lapse recordings only
         lapse_timelapses: s.lapseTimelapses.map(timelapseUrl),   // ...picked straight from Lapse (LAPSE_PROGRAM_KEY): their durations are the program-added time
         twist: s.twist,                 // "What did you make your own?" (missions that ask)
+        audio_url: s.audioUrl,          // music missions: their tune (.wav), if they sent one
         guide_track: s.guideTrack,      // two-version missions: 'beginner', 'expert', or what they did instead
         slack_bot_mission: m.slackBot,
         bot_features: s.botFeatures,     // Slack bot missions: their 2 extra features, in their words

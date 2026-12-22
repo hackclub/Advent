@@ -83,6 +83,13 @@ const ariHref = s.ariId ? ariUrl(s.ariId) : null;
           <p class="quote">{s.twist}</p>
         </section>
       )}
+      {s.audioUrl && (
+        <section class="card">
+          <h2>Their tune</h2>
+          <audio controls preload="none" src={s.audioUrl} style="width:100%"></audio>
+          <p><a href={s.audioUrl} download>Download the .wav</a></p>
+        </section>
+      )}
       {s.botFeatures && (
         <section class="card">
           <h2>Their bot's extra features</h2>

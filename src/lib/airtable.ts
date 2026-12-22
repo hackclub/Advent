@@ -189,7 +189,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // ---- the tables' fields ----
 
 type FieldSpec = { name: string; type: string; description?: string; options?: Record<string, unknown> };
-type MissionKind = Pick<Mission, 'day' | 'title' | 'cad' | 'game' | 'hardware' | 'slackBot' | 'askTwist' | 'expertGuide'>;
+type MissionKind = Pick<Mission, 'day' | 'title' | 'cad' | 'game' | 'hardware' | 'slackBot' | 'askTwist' | 'askAudio' | 'expertGuide'>;
 
 const text = (name: string, description?: string): FieldSpec => ({ name, type: 'singleLineText', description });
 const long = (name: string, description?: string): FieldSpec => ({ name, type: 'multilineText', description });
@@ -233,6 +233,7 @@ function tableFields(m: MissionKind): FieldSpec[] {
     link('Playable URL', m.cad ? 'The design (Printables/Onshape)' : m.hardware ? 'The repo (hardware has no demo)' : m.slackBot ? "The bot's Slack channel" : undefined),
     long('Description'),
     ...(m.askTwist ? [long('What They Made Their Own')] : []),
+    ...(m.askAudio ? [link('Tune (.wav)', 'Their tune, if they sent one')] : []),
     ...(m.expertGuide ? [text('Guide Track', 'Beginner, expert, or what they did instead')] : []),
     ...(m.slackBot
       ? [link('Bot Link'), long('Bot Features'), check('On Nest'), long('Feature Check', 'What the automatic checker said at submit time')]
@@ -481,6 +482,7 @@ export async function submissionRows(): Promise<Map<string, SubmissionRow>> {
         'Playable URL': m.cad || m.hardware ? s.codeUrl : s.demoUrl,
         Description: s.description,
         'What They Made Their Own': s.twist,
+        'Tune (.wav)': s.audioUrl,
         'Guide Track': s.guideTrack,
         'Bot Link': s.botLink,
         'Bot Features': s.botFeatures,

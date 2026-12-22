@@ -13,7 +13,7 @@ import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, readmeProblem, sl
 import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelFiles';
 import { acceptingSubmissions, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE } from './schedule';
 import { isLive } from './missions';
-import { deleteObject, isOurScreenshot } from './storage';
+import { deleteObject, isOurAudio, isOurScreenshot } from './storage';
 import type { FeatureCheckResult, SubmissionDraftFields } from '../db/schema';
 
 /** Days complete: the missions you've shipped (in review, changes asked
@@ -168,6 +168,7 @@ export async function undoSubmission(user: User, mission: Mission, existing: Sub
       lapseTimelapses: s.lapseTimelapses,
       guideFeedback: s.guideFeedback,
       twist: s.twist,
+      audioUrl: s.audioUrl,
       guideTrack: s.guideTrack,
       botFeatures: s.botFeatures,
       botLink: s.botLink,
@@ -260,7 +261,7 @@ export type SubmitResult = { ok: true } | { ok: false; error: string; fromChecks
  *  screenshot, no playable link, and their time has to be Lapse recordings:
  *  with LAPSE_PROGRAM_KEY set, they pick their timelapses straight from
  *  Lapse (lapseApi), otherwise Hackatime projects in the "Lapse" language. */
-export function formFor(mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'askTwist' | 'slackBot' | 'expertGuide'>) {
+export function formFor(mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'askTwist' | 'askAudio' | 'slackBot' | 'expertGuide'>) {
   return {
     playable: !mission.cad && !mission.hardware, // a live, deployed link
     itch: !mission.cad && !mission.hardware && mission.game, // ...and on game dev missions, the game's itch.io page
@@ -271,6 +272,7 @@ export function formFor(mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'as
     models: mission.cad,           // CAD files, a STEP export among them
     source: mission.cad,           // the source files: Onshape's public share link, or (other editors) the file
     twist: mission.askTwist,       // "What did you make your own?" (ticked at /admin)
+    audio: mission.askAudio,       // music missions: their tune as a .wav (optional, ticked at /admin)
     track: mission.expertGuide.trim() !== '',   // two versions of the guide: which one they followed
     // Slack bot missions (ticked at /admin): the playable link is their public
     // Slack channel, and they describe the bot's 2 extra features, which the
@@ -310,6 +312,7 @@ export async function submitMission(
   const githubUsername = asks.github ? text(form, 'githubUsername', 39).replace(/^@/, '') : '';
   const guideFeedback = String(form.get('guideFeedback') ?? '').trim().slice(0, 2000) || null;
   const twist = asks.twist ? String(form.get('twist') ?? '').trim() : '';
+  const audioUrl = asks.audio ? String(form.get('audioUrl') ?? '').trim() : '';
   // "beginner" / "expert", or for Other: what they typed
   const trackPick = asks.track ? String(form.get('guideTrack') ?? '') : '';
   const trackOther = String(form.get('guideTrackOther') ?? '').trim().slice(0, 200);
@@ -411,6 +414,10 @@ export async function submitMission(
   }
 
   if (!(await isOurScreenshot(screenshotUrl, user.id))) return { ok: false, error: 'Upload a screenshot of your project.' };
+  // music missions: the tune is optional, but has to be one they uploaded
+  if (audioUrl && !(await isOurAudio(audioUrl, user.id))) {
+    return { ok: false, error: "Your tune didn't finish uploading. Pick the .wav again, or remove it." };
+  }
   if (description.length < 20) return { ok: false, error: 'Tell us a bit more about what you made (20 characters or more).' };
   if (description.length > 2000) return { ok: false, error: 'Keep the description under 2000 characters.' };
   if (asks.track && !['beginner', 'expert', 'other'].includes(trackPick)) {
@@ -521,6 +528,7 @@ export async function submitMission(
     timeWaiver: skipTime ? waiver!.reason : null,
     guideFeedback,
     twist: asks.twist ? twist : null,
+    audioUrl: audioUrl || null,
     guideTrack: asks.track ? guideTrack : null,
     botFeatures: asks.slackBot ? botFeatures : null,
     botLink: asks.slackBot ? botLink : null,

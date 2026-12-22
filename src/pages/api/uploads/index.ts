@@ -1,7 +1,7 @@
-// POST {type, size} -> where to upload one screenshot to, and its public URL
-// (see src/lib/storage.ts).
+// POST {type, size} -> where to upload one file to, and its public URL: a
+// screenshot, or a music mission's tune (.wav) (see src/lib/storage.ts).
 import type { APIRoute } from 'astro';
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, NOT_SET_UP, startScreenshotUpload, storageConfigured } from '../../../lib/storage';
+import { isAudio, maxBytes, NOT_SET_UP, startUpload, storageConfigured, UPLOAD_TYPES, type UploadType } from '../../../lib/storage';
 
 export const prerender = false;
 
@@ -11,12 +11,12 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
   const body = (await request.json().catch(() => null)) as { type?: string; size?: number } | null;
   const type = body?.type;
   const size = Number(body?.size);
-  if (!type || !(type in IMAGE_TYPES)) {
+  if (!type || !(type in UPLOAD_TYPES)) {
     return Response.json({ error: 'Screenshots must be PNG, JPEG, WebP or GIF.' }, { status: 400 });
   }
-  if (!Number.isInteger(size) || size <= 0 || size > MAX_IMAGE_BYTES) {
-    return Response.json({ error: 'Screenshots can be up to 8 MB.' }, { status: 400 });
+  if (!Number.isInteger(size) || size <= 0 || size > maxBytes(type as UploadType)) {
+    return Response.json({ error: isAudio(type) ? 'Tunes can be up to 50 MB.' : 'Screenshots can be up to 8 MB.' }, { status: 400 });
   }
   if (!storageConfigured()) return Response.json({ error: NOT_SET_UP }, { status: 503 });
-  return Response.json(await startScreenshotUpload(user.id, type as keyof typeof IMAGE_TYPES, url.origin));
+  return Response.json(await startUpload(user.id, type as UploadType, url.origin));
 };

@@ -4,6 +4,9 @@
 // - screenshots: POST /api/uploads says where to PUT it (/api/uploads/<id>),
 //   and it's served at /uploads/<id>.<extension>. Older screenshots kept in
 //   the database (before R2) are still served from there.
+// - tunes (music missions' optional .wav, missions.askAudio): the same way,
+//   kept at audio/<id>.wav and served at /uploads/<id>.wav. They share the
+//   screenshots table (its type says which it is).
 // - CAD files: see src/lib/modelFiles.ts.
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import {
@@ -25,6 +28,18 @@ export const IMAGE_TYPES = {
   'image/gif': 'gif',
 } as const;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
+
+/** music missions' tunes: WAV only */
+export const AUDIO_TYPES = {
+  'audio/wav': 'wav',
+} as const;
+export const MAX_AUDIO_BYTES = 50 * 1024 * 1024; // 50 MB (about 5 minutes of CD-quality stereo)
+
+/** everything that can be uploaded this way: pictures and tunes */
+export const UPLOAD_TYPES = { ...IMAGE_TYPES, ...AUDIO_TYPES } as const;
+export type UploadType = keyof typeof UPLOAD_TYPES;
+export const isAudio = (type: string): type is keyof typeof AUDIO_TYPES => type in AUDIO_TYPES;
+export const maxBytes = (type: UploadType) => (isAudio(type) ? MAX_AUDIO_BYTES : MAX_IMAGE_BYTES);
 
 export const NOT_SET_UP = "Uploads aren't set up yet. Tell the organisers in #advent.";
 
@@ -63,37 +78,48 @@ export async function deleteObject(key: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key }));
 }
 
-export const screenshotKey = (id: string, type: keyof typeof IMAGE_TYPES) => `screenshots/${id}.${IMAGE_TYPES[type]}`;
+/** Where it's kept in the bucket: screenshots/<id>.png, audio/<id>.wav */
+export const uploadKey = (id: string, type: UploadType) =>
+  `${isAudio(type) ? 'audio' : 'screenshots'}/${id}.${UPLOAD_TYPES[type]}`;
+export const screenshotKey = uploadKey;
 
-/** Where the browser PUTs the picture, and where it'll be public after.
- *  origin: the address this site is being visited at. */
-export async function startScreenshotUpload(userId: string, type: keyof typeof IMAGE_TYPES, origin: string) {
+/** Where the browser PUTs the file (a picture or a tune), and where it'll be
+ *  public after. origin: the address this site is being visited at. */
+export async function startUpload(userId: string, type: UploadType, origin: string) {
   const id = randomToken(12);
   await db.insert(screenshots).values({ id, userId, type });
-  return { uploadUrl: `/api/uploads/${id}`, publicUrl: `${origin}/uploads/${id}.${IMAGE_TYPES[type]}` };
+  return { uploadUrl: `/api/uploads/${id}`, publicUrl: `${origin}/uploads/${id}.${UPLOAD_TYPES[type]}` };
 }
+
+/** /uploads/<id>.<extension> on this site, uploaded by this person (to R2,
+ *  or to the database before R2), with one of these extensions */
+async function isOurUpload(url: string, userId: string, extensions: readonly string[]): Promise<boolean> {
+  const local = /^https?:\/\/[^/]+\/uploads\/([A-Za-z0-9_-]+)\.([a-z0-9]+)$/.exec(url);
+  if (!local || !extensions.includes(local[2])) return false;
+  const host = new URL(url).hostname;
+  if (host !== new URL(import.meta.env.SITE).hostname && host !== 'localhost' && host !== '127.0.0.1') return false;
+  const [row] = await db
+    .select({ id: screenshots.id })
+    .from(screenshots)
+    .where(
+      and(
+        eq(screenshots.id, local[1]),
+        eq(screenshots.userId, userId),
+        or(isNotNull(screenshots.data), isNotNull(screenshots.storedAt)),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Only accept a tune (.wav) this person uploaded. */
+export const isOurAudio = (url: string, userId: string) => isOurUpload(url, userId, Object.values(AUDIO_TYPES));
 
 /** Only accept screenshots this person uploaded. */
 export async function isOurScreenshot(url: string, userId: string): Promise<boolean> {
   // /uploads/<id>.<extension> on this site, uploaded by them (to R2, or to
   // the database before R2)
-  const local = /^https?:\/\/[^/]+\/uploads\/([A-Za-z0-9_-]+)\.(png|jpg|webp|gif)$/.exec(url);
-  if (local) {
-    const host = new URL(url).hostname;
-    if (host !== new URL(import.meta.env.SITE).hostname && host !== 'localhost' && host !== '127.0.0.1') return false;
-    const [row] = await db
-      .select({ id: screenshots.id })
-      .from(screenshots)
-      .where(
-        and(
-          eq(screenshots.id, local[1]),
-          eq(screenshots.userId, userId),
-          or(isNotNull(screenshots.data), isNotNull(screenshots.storedAt)),
-        ),
-      )
-      .limit(1);
-    return Boolean(row);
-  }
+  if (/^https?:\/\/[^/]+\/uploads\/[A-Za-z0-9_-]+\.(png|jpg|webp|gif)$/.test(url)) return isOurUpload(url, userId, Object.values(IMAGE_TYPES));
   // a public bucket address, from when the browser uploaded straight to it
   if (!S3_PUBLIC_URL) return false;
   const base = `${S3_PUBLIC_URL.replace(/\/$/, '')}/screenshots/${userId}/`;
@@ -101,10 +127,12 @@ export async function isOurScreenshot(url: string, userId: string): Promise<bool
   return url.startsWith(base) && /^[A-Za-z0-9_-]+\.(png|jpg|webp|gif)$/.test(url.slice(base.length));
 }
 
-/** Whether these bytes really start like a picture of this type. */
-export function looksLike(type: keyof typeof IMAGE_TYPES, bytes: Uint8Array): boolean {
+/** Whether these bytes really start like a file of this type. */
+export function looksLike(type: UploadType, bytes: Uint8Array): boolean {
   const starts = (...b: number[]) => b.every((v, i) => bytes[i] === v);
   switch (type) {
+    // "RIFF", its size, then "WAVE"
+    case 'audio/wav': return starts(0x52, 0x49, 0x46, 0x46) && bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
     case 'image/png': return starts(0x89, 0x50, 0x4e, 0x47);
     case 'image/jpeg': return starts(0xff, 0xd8, 0xff);
     case 'image/gif': return starts(0x47, 0x49, 0x46, 0x38);

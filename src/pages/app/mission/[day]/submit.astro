@@ -147,6 +147,7 @@ const fill = {
   githubUsername: was('githubUsername', user.githubUsername),
   guideFeedback: was('guideFeedback', prev?.guideFeedback),
   twist: was('twist', prev?.twist),
+  audioUrl: was('audioUrl', prev?.audioUrl),
   // which guide: beginner / expert, or Other with what they typed
   guideTrack: was('guideTrack', prev?.guideTrack == null ? '' : ['beginner', 'expert'].includes(prev.guideTrack) ? prev.guideTrack : 'other'),
   guideTrackOther: was('guideTrackOther', prev?.guideTrack && !['beginner', 'expert'].includes(prev.guideTrack) ? prev.guideTrack : ''),
@@ -312,6 +313,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                 {submission.sourceUrls.map((url, i) => (
                   <li><a href={url} target="_blank" rel="noopener">{submission.sourceUrls.length > 1 ? `Onshape document ${i + 1}` : 'Your source files'}</a></li>
                 ))}
+                {submission.audioUrl && <li><a href={submission.audioUrl} target="_blank" rel="noopener">Your tune</a></li>}
                 {asks.models && files.length > 0 && <li>{files.length === 1 ? '1 design file' : `${files.length} design files`}: {files.map((f) => f.name).join(', ')}</li>}
                 {submission.timeWaiver && !submission.hackatimeSeconds
                   ? <li>Time check waived by an organizer</li>
@@ -527,6 +529,25 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
               <input type="hidden" name="screenshotUrl" value={fill.screenshotUrl}>
               <span class="upload-status" aria-live="polite"></span>
             </div>
+
+            {/* music missions (ticked at /admin): their tune as a .wav, optional.
+                Uploaded as soon as it's picked, like the screenshot */}
+            {asks.audio && (
+              <div class="submit-field" data-audio-field>
+                <span>Your tune <span class="muted">(optional)</span></span>
+                <small class="submit-hint">Upload a .wav of the tune you made, so reviewers can listen to it!</small>
+                <label class="submit-drop">
+                  <input type="file" accept=".wav,audio/wav,audio/x-wav,audio/wave" data-audio>
+                  <span class="submit-drop-text" data-audio-text>{fill.audioUrl ? 'Click to pick a different .wav' : 'Click to add a .wav file (up to 50 MB)'}</span>
+                </label>
+                <div class="submit-audio" data-audio-preview hidden={!fill.audioUrl}>
+                  <audio controls preload="none" src={fill.audioUrl || undefined}></audio>
+                  <button type="button" class="picker-refresh" data-audio-remove>Remove</button>
+                </div>
+                <input type="hidden" name="audioUrl" value={fill.audioUrl}>
+                <span class="upload-status" aria-live="polite"></span>
+              </div>
+            )}
 
             {/* the time: Hackatime (Lapse recordings show up there too; on
                 hardware missions, only Lapse recordings are listed, or with
@@ -1005,6 +1026,68 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     });
   }
 
+  // Music missions: the tune (.wav, optional). Like the screenshot, it's
+  // uploaded as soon as it's picked, and its address goes in the hidden field.
+  function setUpAudio(form: HTMLFormElement) {
+    const field = form.querySelector<HTMLElement>('[data-audio-field]');
+    if (!field) return;
+    const file = field.querySelector<HTMLInputElement>('[data-audio]')!;
+    const text = field.querySelector<HTMLElement>('[data-audio-text]')!;
+    const preview = field.querySelector<HTMLElement>('[data-audio-preview]')!;
+    const player = preview.querySelector('audio')!;
+    const remove = field.querySelector<HTMLButtonElement>('[data-audio-remove]')!;
+    const hidden = field.querySelector<HTMLInputElement>('[name="audioUrl"]')!;
+    const status = field.querySelector<HTMLElement>('.upload-status')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+
+    const show = (src: string) => {
+      player.src = src;
+      preview.hidden = !src;
+      text.textContent = src ? 'Click to pick a different .wav' : 'Click to add a .wav file (up to 50 MB)';
+    };
+    // filled back in after sharing an address (setUpAddress)
+    hidden.addEventListener('change', () => show(hidden.value));
+
+    file.addEventListener('change', async () => {
+      const picked = file.files?.[0];
+      if (!picked) return;
+      // browsers name WAV differently (audio/wav, audio/x-wav, audio/wave...):
+      // it's sent as audio/wav, and the server checks it really is one
+      if (!/\.wav$/i.test(picked.name)) {
+        file.value = '';
+        status.textContent = 'Tunes must be .wav files.';
+        return;
+      }
+      if (button) button.disabled = true;
+      status.textContent = 'Uploading…';
+      try {
+        const res = await fetch('/api/uploads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'audio/wav', size: picked.size }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error);
+        const put = await fetch(body.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: picked });
+        if (!put.ok) throw new Error((await put.json().catch(() => null))?.error || "The upload didn't work. Try again.");
+        hidden.value = body.publicUrl;
+        show(URL.createObjectURL(picked));
+        status.textContent = 'Uploaded!';
+      } catch (e) {
+        status.textContent = e instanceof Error ? e.message : "The upload didn't work.";
+      } finally {
+        file.value = '';
+        if (button) button.disabled = false;
+      }
+    });
+
+    remove.addEventListener('click', () => {
+      hidden.value = '';
+      show('');
+      status.textContent = '';
+    });
+  }
+
   document.addEventListener('astro:page-load', () => {
     clearInterval(ticker);
 
@@ -1014,6 +1097,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     if (form) setUpPicker(form);
     if (form) setUpPickerRefresh(form);
     if (form) setUpLapseMode(form);
+    if (form) setUpAudio(form);
     const file = form?.querySelector<HTMLInputElement>('[data-screenshot]');
     const drop = form?.querySelector<HTMLElement>('.submit-drop');
     const preview = drop?.querySelector('img');

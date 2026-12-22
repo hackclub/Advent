@@ -144,6 +144,10 @@ const waivers = await db
               <input type="checkbox" name="askTwist" checked={mission.askTwist}>
               <span><strong>Ask "What did you make your own?"</strong> <span class="muted">Required: for guided missions, where a copy of the tutorial isn't approved.</span></span>
             </label>
+            <label class="toggle">
+              <input type="checkbox" name="askAudio" checked={mission.askAudio}>
+              <span><strong>Ask for their tune (.wav)</strong> <span class="muted">Optional: for music missions. Reviewers can play it on the submission.</span></span>
+            </label>
           </div>
         </section>
 

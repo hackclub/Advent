@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ url }) => {
   const rows = await findSubmissions(parseFilters(url), { all: true });
   const header = [
     'id', 'day', 'name', 'email', 'slack_id', 'github', 'time_zone', 'status', 'code_url', 'demo_url', 'source_urls',
-    'screenshot_url', 'hackatime_minutes', 'hackatime_projects', 'lapse_timelapses', 'description', 'twist', 'guide_track', 'guide_feedback', 'review_note',
+    'screenshot_url', 'hackatime_minutes', 'hackatime_projects', 'lapse_timelapses', 'description', 'twist', 'audio_url', 'guide_track', 'guide_feedback', 'review_note',
     'ari_id', 'ari_error', 'submitted_at',
   ];
   const lines = [
@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ url }) => {
       [
         s.id, String(s.day), u.name ?? '', u.email ?? '', u.slackId ?? '', u.githubUsername ?? '', u.timezone, s.status,
         s.codeUrl, s.demoUrl ?? '', s.sourceUrls.join(' '), s.screenshotUrl, String(Math.round(s.hackatimeSeconds / 60)),
-        s.hackatimeProjects.join('; '), s.lapseTimelapses.map(timelapseUrl).join(' '), s.description, s.twist ?? '', s.guideTrack ?? '', s.guideFeedback ?? '', s.reviewNote ?? '', s.ariId ?? '',
+        s.hackatimeProjects.join('; '), s.lapseTimelapses.map(timelapseUrl).join(' '), s.description, s.twist ?? '', s.audioUrl ?? '', s.guideTrack ?? '', s.guideFeedback ?? '', s.reviewNote ?? '', s.ariId ?? '',
         s.ariError ?? '', s.submittedAt.toISOString(),
       ].map(csvCell).join(','),
     ),
