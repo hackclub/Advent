@@ -335,7 +335,9 @@ const countdown = current
     document.querySelectorAll<HTMLElement>('.door-today').forEach((door) => {
       const day = door.dataset.day!;
       if (door.classList.contains('door-past') || remembered(day)) return void queue.push(door);
-      // today's door, never opened: it waits for a click
+      // today's door, never opened: it waits for a click, glowing
+      // ("door-waiting" in platform.css)
+      door.classList.add('door-waiting');
       const openNow = () => { open(door); remember(day); };
       door.addEventListener('click', openNow);
       door.addEventListener('keydown', (e) => {

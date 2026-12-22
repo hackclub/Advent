@@ -450,6 +450,83 @@ body.platform {
   .calendar-settled:has(.door-current.opened)::after { animation: none; }   /* the frame's just there */
 }
 
+/* ----- Today's door, waiting to be opened (class "door-waiting") -----
+   It has the open door's candy-cane border, but in green, and golden light
+   spills out from behind it, swelling and fading, to show it's the one to
+   open: a bright warm edge, then gold, then a wide soft haze.
+   It stops once the door is open (the red candy-cane border above takes over).
+   The script in src/pages/app/index.astro adds the class, only if you
+   haven't opened the door before. On phones the light comes from the zoomed
+   window instead (it cuts off the door's own), once the zoom is over. */
+.platform .door.door-waiting:not(.opened),
+.calendar-settled:has(.door-waiting:not(.opened)) {
+  --glow: calc(1 * var(--u));
+  box-shadow:
+    0 0 calc(5 * var(--glow)) calc(2 * var(--glow)) #fff6d8,
+    0 0 calc(18 * var(--glow)) calc(7 * var(--glow)) rgba(255, 208, 92, 0.95),
+    0 0 calc(44 * var(--glow)) calc(12 * var(--glow)) rgba(255, 190, 70, 0.6);
+  animation: door-glow 1.8s ease-in-out infinite alternate;
+}
+.platform .door.door-waiting:not(.opened) { z-index: 2; }   /* so the doors beside it don't cover the light */
+.calendar-settled:has(.door-waiting:not(.opened)) { --glow: 1.2px; }
+@keyframes door-glow {
+  from {
+    box-shadow:
+      0 0 calc(4 * var(--glow)) calc(1 * var(--glow)) rgba(255, 246, 216, 0.8),
+      0 0 calc(12 * var(--glow)) calc(3 * var(--glow)) rgba(255, 208, 92, 0.7),
+      0 0 calc(26 * var(--glow)) calc(5 * var(--glow)) rgba(255, 190, 70, 0.35);
+  }
+}
+
+@media (max-width: 900px), (max-height: 540px) {
+  .platform .door.door-waiting:not(.opened) { box-shadow: none; animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform .door.door-waiting:not(.opened),
+  .calendar-settled:has(.door-waiting:not(.opened)) { animation: none; }   /* a still glow */
+}
+
+/* its border: the same flat stripes as the open door's, in green and cream
+   (on the door, or on phones round the zoomed window) */
+.platform .door.door-waiting:not(.opened)::after,
+.calendar-settled:has(.door-waiting:not(.opened))::after {
+  content: "";
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 1;
+  pointer-events: none;
+  border: 0;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask-composite: exclude;
+}
+.platform .door.door-waiting:not(.opened)::after {
+  padding: calc(6 * var(--u));
+  background: repeating-linear-gradient(
+    45deg,
+    #3f7650 0 calc(8 * var(--u)),
+    #fbeedd calc(8 * var(--u)) calc(16 * var(--u))
+  ) 0 0 / calc(16 * 1.41421 * var(--u)) calc(16 * 1.41421 * var(--u));
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #2c5538;
+  animation: door-candy-cane 3s linear infinite;
+}
+.calendar-settled:has(.door-waiting:not(.opened))::after {
+  padding: 13px;
+  background: repeating-linear-gradient(45deg, #3f7650 0 12px, #fbeedd 12px 24px) 0 0 / calc(24px * 1.41421) calc(24px * 1.41421);
+  box-shadow: inset 0 0 0 2.5px #2c5538;
+  animation: window-candy-cane 3s linear infinite;
+}
+@media (max-width: 900px), (max-height: 540px) {
+  .platform .door.door-waiting:not(.opened)::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform .door.door-waiting:not(.opened)::after,
+  .calendar-settled:has(.door-waiting:not(.opened))::after { animation: none; }
+}
+
 /* ----- Past days' doors (class "door-past") -----
    Open, and you can still click through to the mission. Diagonal stripes
    slide slowly across them, like a Minecraft world border: red if you
@@ -3164,6 +3241,17 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   color: #ffd77a;
   text-shadow: 0 0 calc(14 * var(--u)) rgba(255, 190, 80, 0.6);
 }
+
+/* ----- gold stars twinkling round today's door until it's opened ----- */
+.door-sparkle {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(closest-side, #ffffff 12%, #ffd34f 42%, #f2a41f);
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+}
+/* opening the door: any still twinkling go at once */
+.calendar:not(:has(.door-waiting:not(.opened))) .door-sparkle { display: none; }
 
 /* ----- confetti bursting out of a door you've just shipped ----- */
 .confetti {

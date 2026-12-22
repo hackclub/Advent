@@ -14,6 +14,7 @@
 // - Back on the calendar after shipping a mission: the snowman cheers and
 //   that day's door sparkles. (This browser remembers which days it has
 //   already seen shipped, so it only happens once per day.)
+// - Gold stars twinkle round today's door until it's opened.
 //
 // Nothing moves for people who've turned off animations (the snowman still
 // talks, with a plain fade).
@@ -434,6 +435,61 @@ function burst(door: HTMLElement) {
 }
 
 // =====================================================
+// Sparkles round today's door, until it's opened
+// =====================================================
+
+// Little gold stars that twinkle along the door's edges and float outwards,
+// on top of its glow
+// ("door-waiting" in platform.css). On phones they go round the zoomed
+// window instead, once the zoom is over, like the glow. They sit in the
+// calendar rather than the door, which would cut them off.
+function sparkles() {
+  if (reduceMotion) return;
+  setInterval(() => {
+    if (document.hidden) return;
+    const door = document.querySelector('.door-waiting:not(.opened)');
+    const calendar = document.querySelector('.calendar');
+    if (!door || !calendar) return;
+    const zoomed = document.querySelector('.calendar-zoomed');
+    if (zoomed && !zoomed.classList.contains('calendar-settled')) return;   // still zooming in
+    const box = (zoomed ?? door).getBoundingClientRect();
+    const from = calendar.getBoundingClientRect();
+    // a random spot along the edge (longer sides get more), and which way is
+    // out from there
+    let along = Math.random() * 2 * (box.width + box.height);
+    let x: number, y: number, out: [number, number];
+    if (along < box.width) [x, y, out] = [along, 0, [0, -1]];
+    else if ((along -= box.width) < box.height) [x, y, out] = [box.width, along, [1, 0]];
+    else if ((along -= box.height) < box.width) [x, y, out] = [along, box.height, [0, 1]];
+    else [x, y, out] = [0, along - box.width, [-1, 0]];
+    const size = (zoomed ? 20 : 15) + Math.random() * 14;
+    const far = 6 + Math.random() * 14;
+    // phones: the door nearly fills the screen, so stars stay inside it (one
+    // poking out would let the page scroll sideways)
+    if (zoomed) {
+      const room = size * 0.7;   // half a star, a bit more as it turns
+      x = Math.min(Math.max(x, room - box.left), document.documentElement.clientWidth - room - box.left);
+      out[0] = 0;
+    }
+    const at = (share: number) => `translate(calc(-50% + ${out[0] * far * share}px), calc(-50% + ${out[1] * far * share}px))`;
+
+    const star = document.createElement('span');
+    star.className = 'door-sparkle';
+    star.setAttribute('aria-hidden', 'true');
+    star.style.width = star.style.height = `${size}px`;
+    star.style.left = `${box.left - from.left + x}px`;
+    star.style.top = `${box.top - from.top + y}px`;
+    calendar.append(star);
+    star.animate([
+      { opacity: 0, transform: `${at(0)} scale(0) rotate(-30deg)` },
+      { opacity: 1, transform: `${at(0.35)} scale(1) rotate(-6deg)`, offset: 0.3 },
+      { opacity: 1, transform: `${at(0.7)} scale(0.9) rotate(8deg)`, offset: 0.65 },
+      { opacity: 0, transform: `${at(1)} scale(0) rotate(30deg)` },
+    ], { duration: 1400 + Math.random() * 800 }).finished.then(() => star.remove(), () => {});
+  }, 260);
+}
+
+// =====================================================
 
 let page: AbortController | null = null;
 document.addEventListener('astro:page-load', () => {
@@ -446,3 +502,4 @@ document.addEventListener('astro:page-load', () => {
 notes();
 snow();
 toys();
+sparkles();
