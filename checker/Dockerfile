@@ -19,7 +19,7 @@ RUN curl -fsSL -o /tmp/opencode.tgz "https://github.com/anomalyco/opencode/relea
  && apt-get purge -y curl && apt-get autoremove -y
 
 WORKDIR /app
-COPY server.mjs opencode.json ./
+COPY server.mjs gitHosts.mjs opencode.json ./
 
 # an unprivileged user, whose home holds opencode's cache and sessions
 RUN useradd --uid 10001 --create-home --home-dir /home/checker checker

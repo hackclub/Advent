@@ -162,7 +162,7 @@ export const submissions = pgTable(
     day: integer('day')
       .notNull()
       .references(() => missions.day),
-    /** the GitHub repo, or the Printables page (CAD missions) */
+    /** the git repo, or the Printables page (CAD missions) */
     codeUrl: text('code_url').notNull(),
     /** the playable link (none for CAD missions) */
     demoUrl: text('demo_url'),

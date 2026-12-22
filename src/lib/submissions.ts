@@ -8,7 +8,8 @@ import { queueSubmissionMessage } from './slackMessages';
 import { kickQueue } from './slackQueue';
 import { formatDuration, HackatimeError, lapseProjects, listProjects, secondsBetween } from './hackatime';
 import { lapseApiEnabled, LapseError, timelapseOptions, type TimelapseOption } from './lapse';
-import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, slackBotChecks } from './shipChecks';
+import { parseRepo } from '../../checker/gitHosts.mjs';
+import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, readmeProblem, slackBotChecks } from './shipChecks';
 import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelFiles';
 import { acceptingSubmissions, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE } from './schedule';
 import { isLive } from './missions';
@@ -232,14 +233,6 @@ function text(form: FormData, name: string, max = 200): string {
   return String(form.get(name) ?? '').trim().slice(0, max);
 }
 
-/** "github.com/owner/repo" from a link to the repo, or null if it isn't one */
-export function githubRepo(url: string): { owner: string; repo: string } | null {
-  const u = new URL(url);
-  if (u.hostname !== 'github.com' && u.hostname !== 'www.github.com') return null;
-  const [owner, repo] = u.pathname.split('/').filter(Boolean);
-  return owner && repo ? { owner, repo: repo.replace(/\.git$/, '') } : null;
-}
-
 /** Whether the GitHub repo has a README. Asks GitHub; if GitHub doesn't
  *  answer (or limits us), it lets it through rather than blocking someone. */
 async function hasReadme(owner: string, repo: string): Promise<boolean> {
@@ -260,10 +253,10 @@ async function hasReadme(owner: string, repo: string): Promise<boolean> {
 export type SubmitResult = { ok: true } | { ok: false; error: string; fromChecks?: boolean };
 
 /** What the form asks for. CAD missions (ticked at /admin) ask for a
- *  Printables link instead of a playable link and a GitHub repo; everything
+ *  Printables link instead of a playable link and a git repo; everything
  *  else is the same (Lapse shows up in Hackatime as a project). Game dev
  *  missions (also ticked at /admin) want the playable link on itch.io.
- *  Hardware missions (ticked at /admin too) want only the GitHub repo and
+ *  Hardware missions (ticked at /admin too) want only the git repo and
  *  screenshot, no playable link, and their time has to be Lapse recordings:
  *  with LAPSE_PROGRAM_KEY set, they pick their timelapses straight from
  *  Lapse (lapseApi), otherwise Hackatime projects in the "Lapse" language. */
@@ -273,7 +266,7 @@ export function formFor(mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'as
     itch: !mission.cad && !mission.hardware && mission.game, // ...and on game dev missions, the game's itch.io page
     lapse: !mission.cad && mission.hardware,     // the time: Lapse recordings only
     lapseApi: !mission.cad && mission.hardware && lapseApiEnabled(),   // ...picked as timelapses from Lapse's API
-    repo: !mission.cad,            // a GitHub repo with a README (CAD: a Printables link instead)
+    repo: !mission.cad,            // a public git repo with a README, on any host (CAD: a Printables link instead)
     github: !mission.cad,          // GitHub username required (not asked on CAD missions)
     models: mission.cad,           // CAD files, a STEP export among them
     source: mission.cad,           // the source files: Onshape's public share link, or (other editors) the file
@@ -299,7 +292,7 @@ export async function submitMission(
   if (!addressShared(user)) return { ok: false, error: 'Share your address with Hack Club Auth first.' };
   const asks = formFor(mission);
 
-  const codeUrl = httpUrl(form.get('codeUrl'));
+  let codeUrl = httpUrl(form.get('codeUrl'));
   const demoUrl = httpUrl(form.get('demoUrl'));
   const usedOnshape = String(form.get('usedOnshape') ?? '');   // "yes" / "no"
   // one link per Onshape document (a design can span several); blank rows are skipped
@@ -341,14 +334,17 @@ export async function submitMission(
   let featureCheck: FeatureCheckResult | null = null;
   if (asks.repo) {
     if (!codeUrl) return { ok: false, error: 'Add a link to your GitHub repo.' };
-    const repo = githubRepo(codeUrl);
+    // other public git hosts work too, but the site only mentions GitHub, on
+    // purpose: it's what we want people to use
+    const repo = parseRepo(codeUrl);
     if (!repo) return { ok: false, error: 'The code link has to be a GitHub repo (github.com/you/project).' };
+    // Ari clones this link: on other hosts, the repo itself, not a page in it
+    if (!repo.github) codeUrl = repo.url;
     if (asks.slackBot) {
       // the pre-ship checks the page shows, again, so a failure can't be
       // skipped (the feature check is usually already done and kept)
       const result = await slackBotChecks({
-        owner: repo.owner,
-        repo: repo.repo,
+        repo,
         channel: demoUrl ?? '',
         features: botFeatures,
         botLink,
@@ -368,9 +364,14 @@ export async function submitMission(
       featureCheck = result.features;
     } else if (mission.hardware) {
       // the pre-ship checks the page shows, again, so a failure can't be skipped
-      const failed = blocking(await hardwareChecks(repo.owner, repo.repo));
+      const failed = blocking(await hardwareChecks(repo));
       if (failed) return { ok: false, fromChecks: true, error: `${failed.label}: ${failed.detail}` };
-    } else if (!(await hasReadme(repo.owner, repo.repo))) return { ok: false, error: 'Your GitHub repo needs a README.' };
+    } else if (repo.github) {
+      if (!(await hasReadme(repo.github.owner, repo.github.repo))) return { ok: false, error: 'Your GitHub repo needs a README.' };
+    } else {
+      const problem = await readmeProblem(repo);
+      if (problem) return { ok: false, error: problem };
+    }
   } else {
     if (!codeUrl || !/(^|\.)printables\.com$/.test(new URL(codeUrl).hostname)) {
       return { ok: false, error: 'Add the link to your design on Printables (printables.com/model/...).' };

@@ -1091,7 +1091,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         clearTimeout(pollTimer);
         if (!poll) polls = 0;
         const repo = repoInput.value.trim();
-        if (!/github\.com\/[^/]+\/[^/]+/.test(repo)) {
+        if (!/^https?:\/\/[^/\s]+\.[^/\s]+\/[^/\s]/.test(repo)) {
           list.replaceChildren();
           status.textContent = slackBot ? 'Add your GitHub repo link above, then press Check my bot.' : "Paste your GitHub repo link above and we'll check it has everything.";
           return;

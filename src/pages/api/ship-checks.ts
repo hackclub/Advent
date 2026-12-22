@@ -1,4 +1,4 @@
-// POST {day, repo} -> the pre-ship checks for a hardware mission's GitHub repo;
+// POST {day, repo} -> the pre-ship checks for a hardware mission's repo;
 // POST {day, repo, channel, features} -> a Slack bot mission's (its channel,
 // and the feature checker on its code) (src/lib/shipChecks.ts), for the
 // submit page's checklist. Sending the form runs them again, so this is only
@@ -6,7 +6,7 @@
 import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import { db, missions } from '../../db';
-import { githubRepo } from '../../lib/submissions';
+import { parseRepo } from '../../../checker/gitHosts.mjs';
 import { hardwareChecks, MAX_FEATURES, slackBotChecks } from '../../lib/shipChecks';
 
 export const prerender = false;
@@ -41,12 +41,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   asked.set(user.id, [...recent, now]);
   if (asked.size > 5000) for (const [id, times] of asked) if (times.every((at) => now - at >= PER)) asked.delete(id);
 
-  let repo: { owner: string; repo: string } | null = null;
-  try {
-    repo = githubRepo(String(body?.repo ?? '').trim());
-  } catch {
-    repo = null;
-  }
+  const repo = parseRepo(String(body?.repo ?? ''));
   if (!repo) return Response.json({ error: 'Paste your GitHub repo link (github.com/you/project).' }, { status: 400 });
 
   const day = Number(body?.day);
@@ -55,13 +50,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // request that doesn't name a hardware or Slack bot mission gets an error,
   // not the PCB checks (a Slack bot got asked for gerbers that way)
   if (!mission) return Response.json({ error: "We couldn't tell which mission this is. Reload the page and check again." }, { status: 400 });
-  if (mission.hardware) return Response.json({ checks: await hardwareChecks(repo.owner, repo.repo) });
+  if (mission.hardware) return Response.json({ checks: await hardwareChecks(repo) });
   if (!mission.slackBot) return Response.json({ error: "This mission doesn't have pre-ship checks." }, { status: 400 });
 
   // Slack bot missions
   if (!user.slackId) return Response.json({ error: 'Your account has no Slack ID linked.' }, { status: 400 });
   const features = String(body?.features ?? '').trim().slice(0, MAX_FEATURES);
-  const key = `${repo.owner}/${repo.repo}`.toLowerCase() + '\n' + features;
+  const key = repo.key + '\n' + features;
   const uses = featureAsks.get(user.id) ?? { last: '', at: [] };
   uses.at = uses.at.filter((at: number) => now - at < FEATURE_PER);
   if (features && key !== uses.last) {
@@ -73,8 +68,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     featureAsks.set(user.id, uses);
   }
   const { checks } = await slackBotChecks({
-    owner: repo.owner,
-    repo: repo.repo,
+    repo,
     channel: String(body?.channel ?? ''),
     features,
     botLink: String(body?.botLink ?? '').slice(0, 300),

@@ -1,22 +1,25 @@
-// Reads a public GitHub repo's file list with git itself, for the pre-ship
-// checks (src/lib/shipChecks.ts), so they don't use up GitHub's API limit.
+// Reads a public repo's file list with git itself, for the pre-ship checks
+// (src/lib/shipChecks.ts): that works on any git host, and doesn't use up
+// GitHub's API limit.
 //
 // The repo is someone else's, so git is kept on a short leash:
-// - only https://github.com/<owner>/<repo>.git, with names already checked
-//   against GitHub's rules, and git told to use https and nothing else, not
-//   to follow redirects, not to ask for a password and not to read any git
-//   config on this machine
+// - only links parseRepo made, and on hosts other than GitHub only at public
+//   addresses (checker/gitHosts.mjs), with git told to use https and nothing
+//   else, not to follow redirects, not to ask for a password and not to read
+//   any git config on this machine
 // - a bare clone of the latest commit with no file contents (--filter=blob:none)
 //   and nothing checked out, so none of the repo's files are written to disk
 //   and none of its hooks, filters or submodules can run. Only the few files
 //   the checks read (KiCad files' sizes, the README) are fetched, one by one
 // - as the "nobody" user when the server runs as root, in a new empty folder
 //   that's deleted afterwards
-// - with time limits, a cap on how much it prints, and a few at a time
+// - with time limits, a cap on how much it prints and downloads, and a few at
+//   a time
 import { spawn } from 'node:child_process';
 import { chown, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { killTree, openHost, watchSize, type RepoRef } from '../../checker/gitHosts.mjs';
 
 export type GitTreeEntry = { path: string; type: string; sha: string; size?: number };
 export type GitRepoFiles =
@@ -27,6 +30,7 @@ const NOBODY = 65534;
 const CLONE_TIMEOUT = 25_000;
 const READ_TIMEOUT = 15_000;
 const MAX_OUTPUT = 8 * 1024 * 1024;
+const MAX_DOWNLOAD = 300 * 1024 * 1024;
 const MAX_AT_ONCE = 4;
 const MAX_SIZED = 12; // KiCad files whose size is looked up
 const README_MAX = 1_000_000;
@@ -65,6 +69,7 @@ function run(args: string[], cwd: string, timeout: number, input?: string): Prom
       cwd,
       // never a shell: the arguments go to git as they are
       shell: false,
+      detached: process.platform !== 'win32', // its own process group, for killTree
       env: {
         PATH: process.env.PATH ?? '/usr/bin:/bin',
         HOME: cwd,
@@ -84,8 +89,9 @@ function run(args: string[], cwd: string, timeout: number, input?: string): Prom
     let stdout = '';
     let stderr = '';
     let size = 0;
-    const kill = () => child.kill('SIGKILL');
+    const kill = () => killTree(child);
     const timer = setTimeout(kill, timeout);
+    const unwatch = cwd === tmpdir() ? () => {} : watchSize(cwd, MAX_DOWNLOAD, kill);
     child.stdout!.on('error', () => {});
     child.stderr!.on('error', () => {});
     child.stdout!.on('data', (chunk: Buffer) => {
@@ -98,10 +104,12 @@ function run(args: string[], cwd: string, timeout: number, input?: string): Prom
     });
     child.on('error', (error) => {
       clearTimeout(timer);
+      unwatch();
       reject(error);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      unwatch();
       resolve({ code: size > MAX_OUTPUT ? null : code, stdout, stderr });
     });
     if (child.stdin) {
@@ -128,24 +136,27 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The repo's files (sizes for KiCad files only) and its README, read with
- *  git. `owner` and `repo` must already match GitHub's naming rules. */
-export function gitRepoFiles(owner: string, repo: string, readmeName: RegExp): Promise<GitRepoFiles> {
+ *  git. */
+export function gitRepoFiles(ref: RepoRef, readmeName: RegExp): Promise<GitRepoFiles> {
   return slot(async () => {
+    const opened = await openHost(ref);
+    if (!opened.ok) return opened;
+    const { url, config } = opened;
     const dir = await mkdtemp(join(tmpdir(), 'advent-repo-'));
     try {
       if (process.getuid?.() === 0) await chown(dir, NOBODY, NOBODY);
       const clone = await run(
-        ['clone', '--bare', '--depth=1', '--single-branch', '--no-tags', '--filter=blob:none', '--quiet', '--',
-          `https://github.com/${owner}/${repo}.git`, 'repo.git'],
+        [...config, 'clone', '--bare', '--depth=1', '--single-branch', '--no-tags', '--filter=blob:none', '--quiet', '--',
+          url, 'repo.git'],
         dir,
         CLONE_TIMEOUT,
       );
       if (clone.code !== 0) {
-        // GitHub asks for a password for private and missing repos alike
+        // hosts ask for a password for private and missing repos alike
         if (/not found|could not read Username|terminal prompts disabled|Authentication failed/i.test(clone.stderr)) {
           return { ok: false, status: 404 };
         }
-        console.error(`[ship checks] git clone of ${owner}/${repo} failed: ${clone.stderr.trim().slice(0, 300)}`);
+        console.error(`[ship checks] git clone of ${ref.key} failed: ${clone.stderr.trim().slice(0, 300)}`);
         return { ok: false, status: 0 };
       }
       const git = join(dir, 'repo.git');
@@ -162,19 +173,20 @@ export function gitRepoFiles(owner: string, repo: string, readmeName: RegExp): P
         tree.push({ path: line.slice(tab + 1), type, sha });
       }
 
-      // sizes, only for the KiCad files the checks look at (fetched one by one)
+      // sizes, only for the KiCad files the checks look at (fetched one by
+      // one, so these runs reach the host too and need `config`)
       const sized = tree.filter((f) => f.type === 'blob' && /\.kicad_(?:sch|pcb)$/i.test(f.path)).slice(0, MAX_SIZED);
       const readmeFile = tree.find((f) => f.type === 'blob' && !f.path.includes('/') && readmeName.test(f.path));
       const lookup = [...sized, ...(readmeFile ? [readmeFile] : [])];
       if (lookup.length) {
-        const sizes = await run(['cat-file', '--batch-check=%(objectname) %(objectsize)'], git, READ_TIMEOUT, lookup.map((f) => f.sha).join('\n') + '\n');
+        const sizes = await run([...config, 'cat-file', '--batch-check=%(objectname) %(objectsize)'], git, READ_TIMEOUT, lookup.map((f) => f.sha).join('\n') + '\n');
         const bySha = new Map(sizes.stdout.split('\n').map((l) => l.split(' ')).filter((p) => p.length === 2).map(([sha, n]) => [sha, Number(n)]));
         for (const f of lookup) f.size = bySha.get(f.sha);
       }
 
       let readme: string | null = null;
       if (readmeFile && (readmeFile.size ?? Infinity) <= README_MAX) {
-        const text = await run(['cat-file', 'blob', readmeFile.sha], git, READ_TIMEOUT);
+        const text = await run([...config, 'cat-file', 'blob', readmeFile.sha], git, READ_TIMEOUT);
         readme = text.code === 0 ? text.stdout : null;
       }
       return { ok: true, tree, readme };

@@ -6,6 +6,7 @@
 // if it isn't done by then, the answer is "pending" and the checker carries
 // on and keeps the result, so asking again a few seconds later gets it.
 import { CHECKER_SECRET, CHECKER_URL } from 'astro:env/server';
+import type { RepoRef } from '../../checker/gitHosts.mjs';
 import type { FeatureCheckResult } from '../db/schema';
 
 export const checkerConfigured = () => Boolean(CHECKER_URL && CHECKER_SECRET);
@@ -14,13 +15,13 @@ const clip = (value: unknown, max: number) => String(value ?? '').slice(0, max);
 
 /** The checker's verdict, "pending" if it's still working, or null if it
  *  isn't set up. Never throws: trouble reaching it is an "error" verdict. */
-export async function checkFeatures(owner: string, repo: string, features: string, waitMs: number): Promise<FeatureCheckResult | 'pending' | null> {
+export async function checkFeatures(repo: RepoRef, features: string, waitMs: number): Promise<FeatureCheckResult | 'pending' | null> {
   if (!checkerConfigured()) return null;
   try {
     const res = await fetch(new URL('/check', CHECKER_URL), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHECKER_SECRET}` },
-      body: JSON.stringify({ owner, repo, features }),
+      body: JSON.stringify({ url: repo.url, ...repo.github, features }),
       signal: AbortSignal.timeout(waitMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -38,7 +39,7 @@ export async function checkFeatures(owner: string, repo: string, features: strin
     };
   } catch (error) {
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'pending';
-    console.error(`[feature checker] ${owner}/${repo}: ${error}`);
+    console.error(`[feature checker] ${repo.key}: ${error}`);
     return { status: 'error', reason: "We couldn't reach the feature checker." };
   }
 }

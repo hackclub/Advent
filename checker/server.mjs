@@ -1,4 +1,4 @@
-// Advent's feature checker: reads a Slack bot mission's GitHub repo with
+// Advent's feature checker: reads a Slack bot mission's repo with
 // opencode and says whether the bot does at least 2 things beyond posting a
 // welcome message. Advent asks it from its pre-ship checks
 // (src/lib/shipChecks.ts); it runs as its own deployment, never in Advent's
@@ -9,8 +9,8 @@
 // - It holds no secrets but its own: the OpenRouter key opencode needs and
 //   CHECKER_SECRET, which Advent sends with every request. No database, no
 //   Slack, no Ari. It has no public URL; Advent reaches it inside the cluster.
-// - The repo is never checked out. git makes a bare, shallow clone (https to
-//   github.com only, no hooks, filters, submodules, prompts or config), and
+// - The repo is never checked out. git makes a bare, shallow clone (https
+//   only, to public addresses only: gitHosts.mjs; no hooks, filters, submodules, prompts or config), and
 //   this server writes out the plain text source files itself, one by one,
 //   into a fresh folder: no symlinks (a link to /proc/self/environ would show
 //   opencode our keys), no dotfiles or folders (.opencode/ plugins run code,
@@ -32,6 +32,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { killTree, openHost, parseRepo, watchSize } from './gitHosts.mjs';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const SECRET = process.env.CHECKER_SECRET ?? '';
@@ -54,6 +55,7 @@ const CLONE_TIMEOUT = 30_000;
 const GIT_TIMEOUT = 15_000;
 const OPENCODE_TIMEOUT = 90_000;  // a check takes 10-20s; once in a while opencode stalls, so it's tried twice
 const MAX_FILE = 200_000;       // bytes: bigger files aren't source anyone wrote by hand
+const MAX_DOWNLOAD = 300 * 1024 * 1024;
 const MAX_FILES = 400;
 const MAX_TOTAL = 4_000_000;
 const MAX_FEATURES_TEXT = 2000;
@@ -80,6 +82,7 @@ function git(args, cwd, { timeout = GIT_TIMEOUT, input, maxOutput = 16 * 1024 * 
     const child = spawn('git', [...GIT_CONFIG, ...args], {
       cwd,
       shell: false,
+      detached: process.platform !== 'win32', // its own process group, for killTree
       env: {
         PATH: process.env.PATH ?? '/usr/bin:/bin',
         HOME: cwd,
@@ -98,12 +101,14 @@ function git(args, cwd, { timeout = GIT_TIMEOUT, input, maxOutput = 16 * 1024 * 
     let size = 0;
     let stderr = '';
     let tooBig = false;
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
+    const kill = () => killTree(child);
+    const timer = setTimeout(kill, timeout);
+    const unwatch = watchSize(cwd, MAX_DOWNLOAD, kill);
     child.stdout.on('data', (chunk) => {
       size += chunk.length;
       if (size > maxOutput) {
         tooBig = true;
-        child.kill('SIGKILL');
+        kill();
         return;
       }
       out.push(chunk);
@@ -113,10 +118,12 @@ function git(args, cwd, { timeout = GIT_TIMEOUT, input, maxOutput = 16 * 1024 * 
     });
     child.on('error', (error) => {
       clearTimeout(timer);
+      unwatch();
       fail(error);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      unwatch();
       done({ code: tooBig ? null : code, stdout: Buffer.concat(out), stderr });
     });
     if (child.stdin) {
@@ -126,14 +133,9 @@ function git(args, cwd, { timeout = GIT_TIMEOUT, input, maxOutput = 16 * 1024 * 
   });
 }
 
-// GitHub's rules for names, so a request can't point git anywhere else
-const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const REPO = /^[A-Za-z0-9._-]{1,100}$/;
-const repoUrl = (owner, repo) => `https://github.com/${owner}/${repo}.git`;
-
 /** The commit the repo's default branch is at, or null if it can't be opened. */
-async function headCommit(owner, repo, dir) {
-  const r = await git(['ls-remote', '--', repoUrl(owner, repo), 'HEAD'], dir);
+async function headCommit(host, dir) {
+  const r = await git([...host.config, 'ls-remote', '--', host.url, 'HEAD'], dir);
   if (r.code !== 0) return null;
   const sha = r.stdout.toString('utf8').split('\t')[0].trim();
   return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
@@ -160,10 +162,10 @@ function wanted(path, mode) {
 
 /** Clones the repo (bare, shallow, small files only) and writes its source
  *  files into `into`. Returns the files' text by path. */
-async function sourceFiles(owner, repo, sha, dir, into) {
+async function sourceFiles(host, sha, dir, into) {
   const bare = join(dir, 'repo.git');
   const clone = await git(
-    ['clone', '--bare', '--depth=1', '--single-branch', '--no-tags', `--filter=blob:limit=${MAX_FILE}`, '--quiet', '--', repoUrl(owner, repo), bare],
+    [...host.config, 'clone', '--bare', '--depth=1', '--single-branch', '--no-tags', `--filter=blob:limit=${MAX_FILE}`, '--quiet', '--', host.url, bare],
     dir,
     { timeout: CLONE_TIMEOUT },
   );
@@ -391,10 +393,13 @@ const cache = new Map(); // "<commit>:<hash of the description>" -> result
 const inFlight = new Map();
 const CACHE_FOR = 6 * 60 * 60_000;
 
-async function check(owner, repo, features) {
+/** `repo` is a link parseRepo made (gitHosts.mjs). */
+async function check(repo, features) {
   const dir = await mkdtemp(join(tmpdir(), 'check-'));
   try {
-    const sha = await headCommit(owner, repo, dir);
+    const host = await openHost(repo);
+    if (!host.ok && host.status === 0) return { status: 'error', reason: `${repo.host} didn't answer, so we couldn't read your repo. Try again in a minute.` };
+    const sha = host.ok ? await headCommit(host, dir) : null;
     if (!sha) return { status: 'fail', reason: "We couldn't open your repo. Make sure the link is right and the repo is public." };
     const key = `${sha}:${createHash('sha256').update(features).digest('hex')}`;
     const hit = cache.get(key);
@@ -406,7 +411,7 @@ async function check(owner, repo, features) {
     const work = slot(async () => {
       const repoDir = join(dir, 'repo');
       await mkdir(repoDir, { mode: 0o755 });
-      const files = await sourceFiles(owner, repo, sha, dir, repoDir);
+      const files = await sourceFiles(host, sha, dir, repoDir);
       if (!files.size) return { status: 'fail', sha, reason: "We couldn't find any source code in your repo. Push your bot's code to GitHub." };
 
       // the model sometimes says pass but copies a line of code slightly
@@ -418,7 +423,7 @@ async function check(owner, repo, features) {
       for (let attempt = 1; ; attempt++) {
         const message = attempt === 1 ? prompt(features) : `${prompt(features)}\n\n${RETRY_NOTE}`;
         const { text, tools } = await runOpencode(repoDir, message).catch((error) => {
-          console.error(`[check] ${owner}/${repo}: trying again: ${scrub(error?.message ?? error, 300)}`);
+          console.error(`[check] ${repo.key}: trying again: ${scrub(error?.message ?? error, 300)}`);
           return runOpencode(repoDir, message);
         });
         verdict = parseVerdict(text);
@@ -427,7 +432,7 @@ async function check(owner, repo, features) {
         const unmatched = found.filter((f) => !f.confirmed);
         if (verdict.verdict !== 'pass' || found.length - unmatched.length >= 2) break;
         console.log(
-          `[check] ${owner}/${repo}: said pass but ${unmatched.length} line(s) didn't match (attempt ${attempt}): ` +
+          `[check] ${repo.key}: said pass but ${unmatched.length} line(s) didn't match (attempt ${attempt}): ` +
             unmatched.map((f) => `${f.file} ${JSON.stringify(f.line)}`).join(' | '),
         );
         if (attempt >= 2) break;
@@ -512,18 +517,17 @@ const server = createServer((req, res) => {
     } catch {
       return send(res, 400, { error: 'bad JSON' });
     }
-    const owner = String(input?.owner ?? '');
-    const repo = String(input?.repo ?? '');
+    const repo = parseRepo(String(input?.url ?? `https://github.com/${input?.owner}/${input?.repo}`)); // owner and repo: Advent from before other hosts
     const features = String(input?.features ?? '').trim().slice(0, MAX_FEATURES_TEXT);
-    if (!OWNER.test(owner) || !REPO.test(repo) || repo === '.' || repo === '..') return send(res, 400, { error: 'bad repo' });
+    if (!repo) return send(res, 400, { error: 'bad repo' });
     if (features.length < 20) return send(res, 400, { error: 'describe the features' });
     const started = Date.now();
     try {
-      const result = await check(owner, repo, features);
-      console.log(`[check] ${owner}/${repo}: ${result.status} in ${Math.round((Date.now() - started) / 1000)}s`);
+      const result = await check(repo, features);
+      console.log(`[check] ${repo.key}: ${result.status} in ${Math.round((Date.now() - started) / 1000)}s`);
       send(res, 200, result);
     } catch (error) {
-      console.error(`[check] ${owner}/${repo} failed: ${scrub(error?.message ?? error, 400)}`);
+      console.error(`[check] ${repo.key} failed: ${scrub(error?.message ?? error, 400)}`);
       send(res, 200, { status: 'error', reason: "The checker couldn't read your repo this time. Try again in a minute." });
     }
   });

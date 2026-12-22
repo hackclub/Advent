@@ -1,4 +1,4 @@
-// Pre-ship checks for a hardware mission's GitHub repo, like Fallen's
+// Pre-ship checks for a hardware mission's repo, like Fallen's
 // SubmissionChecks: the submit page runs them as soon as the repo link is in
 // (src/pages/api/ship-checks.ts) and shows each one passing, warning or
 // failing, and sending the form runs them again (src/lib/submissions.ts), so
@@ -6,11 +6,12 @@
 //
 // They only ask what any PCB project has, not what one guide makes: PCB
 // source files from any EDA tool, a bill of materials (bom.csv), a README.
-// They read the repo with git (src/lib/gitRead.ts), which GitHub doesn't
-// limit like its API. Where there's no git (local dev), they use the API
-// instead: one call for the file list (60 an hour for the whole server
+// They read the repo with git (src/lib/gitRead.ts), which works on any git
+// host, and which GitHub doesn't limit like its API. Where there's no git
+// (local dev), they can only read GitHub repos, with the API instead: one call for the file list (60 an hour for the whole server
 // without a token) and raw.githubusercontent.com for the README.
 import { GITHUB_TOKEN } from 'astro:env/server';
+import type { RepoRef } from '../../checker/gitHosts.mjs';
 import type { FeatureCheckResult } from '../db/schema';
 import { checkFeatures } from './featureChecker';
 import { gitAvailable, gitRepoFiles } from './gitRead';
@@ -24,7 +25,7 @@ export type ShipCheck = { key: string; label: string; status: CheckStatus; detai
 /** What stops a submission: a failing check, or one that isn't done yet. */
 export const blocking = (checks: ShipCheck[]) => checks.find((c) => c.status === 'fail' || c.status === 'pending') ?? null;
 
-const UNREACHABLE = 'github_unreachable';
+const UNREACHABLE = 'repo_unreachable';
 
 // PCB projects, from any tool: KiCad, EasyEDA (Pro; Standard's exported
 // source is a .json named SCH_..., Schematic_... or PCB_...), Altium,
@@ -62,21 +63,23 @@ async function github(path: string): Promise<Response> {
   });
 }
 
-/** The repo's files, or why we couldn't see them (0: GitHub didn't answer). */
-async function repoFiles(owner: string, repo: string): Promise<RepoFiles> {
-  const key = `${owner}/${repo}`.toLowerCase();
+/** The repo's files, or why we couldn't see them (0: its host didn't answer). */
+async function repoFiles(ref: RepoRef): Promise<RepoFiles> {
+  const { key } = ref;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_FOR) return hit.files;
   let files: RepoFiles;
   // git first: it doesn't count against GitHub's API limit (src/lib/gitRead.ts)
   if (await gitAvailable()) {
-    files = await gitRepoFiles(owner, repo, README).catch((error) => {
+    files = await gitRepoFiles(ref, README).catch((error) => {
       console.error(`[ship checks] git failed for ${key}: ${error}`);
       return { ok: false as const, status: 0 as const };
     });
     if (!files.ok && files.status === 0) return files; // not kept: try again next time
     return keep(key, files);
   }
+  if (!ref.github) return { ok: false, status: 0 };
+  const { owner, repo } = ref.github;
   try {
     const res = await github(`repos/${owner}/${repo}/git/trees/HEAD?recursive=1`);
     if (res.ok) {
@@ -117,34 +120,35 @@ async function readme(owner: string, repo: string, path: string): Promise<string
 const check = (key: string, label: string, ok: boolean, detail: string, level: CheckStatus = 'fail'): ShipCheck =>
   ok ? { key, label, status: 'pass' } : { key, label, status: level, detail };
 
-// GitHub's rules for names: only these go into the API and raw URLs, so a
-// link can't point them anywhere else (no "..", slashes or encoded characters)
-const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
-const REPO = /^[A-Za-z0-9._-]{1,100}$/;
-
 /** The repo's files, or the failing check that says why we can't see them. */
-async function openRepo(owner: string, repo: string): Promise<{ ok: true; files: Extract<RepoFiles, { ok: true }> } | { ok: false; checks: ShipCheck[] }> {
-  if (!OWNER.test(owner) || !REPO.test(repo) || repo === '.' || repo === '..') {
-    return { ok: false, checks: [check('repo', 'Repository is public', false, "That doesn't look like a GitHub repo link (github.com/you/project).")] };
-  }
-  const files = await repoFiles(owner, repo);
+async function openRepo(ref: RepoRef): Promise<{ ok: true; files: Extract<RepoFiles, { ok: true }> } | { ok: false; checks: ShipCheck[] }> {
+  const files = await repoFiles(ref);
   if (files.ok) return { ok: true, files };
-  return { ok: false, checks: await unreachable(files.status) };
+  return { ok: false, checks: await unreachable(ref, files.status) };
+}
+
+/** What's wrong with a repo that only has to open and have a README, or null.
+ *  A host that doesn't answer is a problem too: anyone can pick one that
+ *  never will. (Without git, in local dev, we can't tell: it's let through.) */
+export async function readmeProblem(ref: RepoRef): Promise<string | null> {
+  const files = await repoFiles(ref);
+  if (files.ok) return files.tree.some((f) => f.type === 'blob' && !f.path.includes('/') && README.test(f.path)) ? null : 'Your repo needs a README.';
+  return blocking(await unreachable(ref, files.status))?.detail ?? null;
 }
 
 /** The check for a repo we couldn't open (status: as RepoFiles has it). */
-async function unreachable(status: number): Promise<ShipCheck[]> {
+async function unreachable(ref: RepoRef, status: number): Promise<ShipCheck[]> {
   if (status === 0) {
-    // with git (or a token), GitHub not answering isn't our rate limit, so
+    // with git (or a token), the host not answering isn't our rate limit, so
     // it blocks like any failure; with neither, it's let through and
     // reviewers check the repo
-    const strict = Boolean(GITHUB_TOKEN) || (await gitAvailable());
+    const strict = Boolean(ref.github && GITHUB_TOKEN) || (await gitAvailable());
     return [
       {
         key: UNREACHABLE,
         label: 'Repository is public',
         status: strict ? 'fail' : 'warn',
-        detail: "GitHub didn't answer, so we couldn't check your repo. Try again in a minute.",
+        detail: `${ref.github ? 'GitHub' : ref.host} didn't answer, so we couldn't check your repo. Try again in a minute.`,
       },
     ];
   }
@@ -159,8 +163,8 @@ async function unreachable(status: number): Promise<ShipCheck[]> {
 }
 
 /** The checks for a hardware mission's repo. */
-export async function hardwareChecks(owner: string, repo: string): Promise<ShipCheck[]> {
-  const opened = await openRepo(owner, repo);
+export async function hardwareChecks(ref: RepoRef): Promise<ShipCheck[]> {
+  const opened = await openRepo(ref);
   if (!opened.ok) return opened.checks;
   const { files } = opened;
 
@@ -171,16 +175,17 @@ export async function hardwareChecks(owner: string, repo: string): Promise<ShipC
   const text =
     files.readme !== undefined
       ? (files.readme ?? '')
-      : readmeFile && (readmeFile.size ?? 0) <= 1_000_000
-        ? await readme(owner, repo, readmeFile.path)
+      : ref.github && readmeFile && (readmeFile.size ?? 0) <= 1_000_000
+        ? await readme(ref.github.owner, ref.github.repo, readmeFile.path)
         : '';
 
-  // KiCad files that are still the empty template, or as small as it
+  // KiCad files that are still the empty template, or as small as it (not
+  // every host lets git look a size up: unknown isn't empty)
   const kicad = blobs.filter((f) => /\.kicad_(?:sch|pcb)$/i.test(f.path));
   const empty = kicad.filter(
     (f) =>
       TEMPLATE_BLOBS.has(f.sha) ||
-      (f.path.toLowerCase().endsWith('.kicad_sch') ? (f.size ?? 0) < EMPTY_SCHEMATIC : (f.size ?? 0) < EMPTY_BOARD),
+      (f.size !== undefined && f.size < (f.path.toLowerCase().endsWith('.kicad_sch') ? EMPTY_SCHEMATIC : EMPTY_BOARD)),
   );
 
   return [
@@ -237,8 +242,7 @@ export const MIN_FEATURES = 40;
 export const MAX_FEATURES = 1500;
 
 export type SlackBotInput = {
-  owner: string;
-  repo: string;
+  repo: RepoRef;
   channel: string;     // the link they pasted
   features: string;    // how they describe the extra features
   botLink: string;     // which bot is theirs: its app's page, or its Slack profile
@@ -253,7 +257,7 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
   let features: FeatureCheckResult | null = null;
 
   // the repo, and the channel, at the same time
-  const [opened, channel] = await Promise.all([openRepo(input.owner, input.repo), channelChecks(input.channel, input.slackId, input.botLink)]);
+  const [opened, channel] = await Promise.all([openRepo(input.repo), channelChecks(input.channel, input.slackId, input.botLink)]);
   let repoOk = false;
   if (!opened.ok) checks.push(...opened.checks);
   else {
@@ -274,7 +278,7 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
   } else if (!repoOk) {
     checks.push({ key: 'features', label, status: 'fail', detail: "We'll check your features once we can open your repo." });
   } else {
-    const answer = await checkFeatures(input.owner, input.repo, text.slice(0, MAX_FEATURES), input.waitMs);
+    const answer = await checkFeatures(input.repo, text.slice(0, MAX_FEATURES), input.waitMs);
     if (answer === 'pending') {
       checks.push({ key: 'features', label, status: 'pending', detail: 'Reading your code... this takes about 20 seconds.' });
     } else if (answer === null) {
