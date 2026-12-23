@@ -30,3 +30,25 @@ export async function slackUsername(slackId: string): Promise<string | null> {
 export function slackAvatar(slackId: string): string {
   return `https://cachet.dunkirk.sh/users/${encodeURIComponent(slackId)}/r`;
 }
+
+const emojis = new Map<string, { url: string | null; at: number }>();
+
+/** An emoji's picture by its name (no colons), one of the Hack Club Slack's
+ *  own or a standard one; null if there's no such emoji. */
+export async function slackEmoji(name: string): Promise<string | null> {
+  const cached = emojis.get(name);
+  if (cached && Date.now() - cached.at < FRESH) return cached.url;
+  try {
+    const response = await fetch(`https://cachet.dunkirk.sh/emojis/${encodeURIComponent(name)}`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok && response.status !== 404) throw new Error(`Cachet said ${response.status}`);
+    const body = response.ok ? ((await response.json()) as { imageUrl?: string }) : null;
+    const url = body?.imageUrl?.startsWith('https://') ? body.imageUrl : null;
+    emojis.set(name, { url, at: Date.now() });
+    return url;
+  } catch (error) {
+    console.error(`Couldn't get the :${name}: emoji: ${error}`);
+    return cached?.url ?? null;
+  }
+}

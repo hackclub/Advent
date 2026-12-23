@@ -147,6 +147,9 @@ export async function saveMuted(userId: string, muted: string[]): Promise<void> 
   await db.update(users).set({ slackMuted: [...new Set(muted)].filter((m) => known.has(m)) }).where(eq(users.id, userId));
 }
 
+/** The grey line itself, for a group from footerFor. */
+export const footerText = (footer: string) => `Advent · ${footer} · <${settingsLink()}|Choose which messages you get>`;
+
 /** A message's blocks: the text, and under a DM people can turn off, the
  *  grey line linking to /app/settings. Null when the plain text will do. */
 export function messageBlocks(text: string, footer: string | null): unknown[] | null {
@@ -160,7 +163,7 @@ export function messageBlocks(text: string, footer: string | null): unknown[] | 
     ...sections,
     {
       type: 'context',
-      elements: [{ type: 'mrkdwn', text: `Advent · ${footer} · <${settingsLink()}|Choose which messages you get>` }],
+      elements: [{ type: 'mrkdwn', text: footerText(footer) }],
     },
   ];
 }

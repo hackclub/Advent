@@ -256,10 +256,25 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .confirm { border-color: #f0d9a6; box-shadow: 0 0 0 3px #fdf0d6; }
 .confirm .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--soft); margin: 0 0 6px; }
+/* a message rendered like Slack does (src/lib/slackPreview.ts) */
 .slack-preview {
-  margin: 0 0 12px; padding: 12px 14px; border-radius: 8px; background: #fff; border: 1px solid var(--line);
-  font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+  margin: 0 0 12px; padding: 12px 14px; border-radius: 8px; background: #fff; color: #1d1c1d; border: 1px solid var(--line);
+  font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere;
 }
+.auto .slack-preview { margin: 8px 0 0; }
+.slack-preview :is(div, blockquote) { white-space: pre-wrap; }
+.slack-preview a { color: #1264a3; text-decoration: none; }
+.slack-preview a:hover { text-decoration: underline; }
+.slack-preview b { font-weight: 700; }
+.slack-preview blockquote { margin: 4px 0; padding-left: 12px; border-left: 4px solid #ddd; }
+.slack-preview :is(code, pre) {
+  font-family: Consolas, Menlo, monospace; font-size: 12px; background: #f8f8f8; border: 1px solid #ddd; border-radius: 3px;
+}
+.slack-preview code { padding: 2px 3px; color: #c01343; }
+.slack-preview pre { margin: 4px 0; padding: 8px; white-space: pre-wrap; }
+.slack-preview .emoji { width: 22px; height: 22px; object-fit: contain; vertical-align: bottom; }
+.slack-preview .mention { padding: 0 2px; border-radius: 3px; background: #e8f5fa; color: #1264a3; }
+.slack-preview .context { margin-top: 6px; font-size: 13px; color: #616061; }
 .auto { display: grid; gap: 10px; }
 .auto .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .auto h2 { margin: 0; font-size: 20px; }

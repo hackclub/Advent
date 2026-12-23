@@ -3,6 +3,7 @@
 // mission-opens post in #advent and the 3pm and closing-soon reminders. Each can be
 // turned on or off and reworded.
 import Admin from '../../../layouts/Admin.astro';
+import SlackPreview from '../../../components/SlackPreview.astro';
 import SlackTabs from '../../../components/SlackTabs.astro';
 import { db, slackMessages } from '../../../db';
 import { allMissions } from '../../../lib/missions';
@@ -100,7 +101,7 @@ const groups: { title: string; kinds: AutoKind[] }[] = [
               <p class="muted placeholders" style="margin:0">{a.placeholders.map((p) => <code>{p}</code>)}</p>
               <details>
                 <summary class="muted">How it looks</summary>
-                <pre class="slack-preview" style="margin-top:8px">{sampleText(kind, a.template, me, sampleMission)}</pre>
+                <SlackPreview text={sampleText(kind, a.template, me, sampleMission)} footer={footerFor(kind)} />
               </details>
               <div class="button-row">
                 <button type="submit" name="action" value="save">Save</button>

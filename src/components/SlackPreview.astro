@@ -1,0 +1,13 @@
+---
+// A message as it'll look in Slack, with the grey line under it if it has one.
+import { footerText } from '../lib/slackMessages';
+import { slackHtml } from '../lib/slackPreview';
+
+interface Props { text: string; footer?: string | null }
+const { text, footer } = Astro.props;
+const [html, footerHtml] = await Promise.all([slackHtml(text), footer ? slackHtml(footerText(footer)) : null]);
+---
+<div class="slack-preview">
+  <Fragment set:html={html} />
+  {footerHtml && <div class="context" set:html={footerHtml} />}
+</div>

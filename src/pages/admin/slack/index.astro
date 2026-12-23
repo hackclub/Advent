@@ -4,6 +4,7 @@
 // check who that is, then send. Each person's {name}s are filled in.
 import { desc, ilike, isNotNull, or, and } from 'drizzle-orm';
 import Admin from '../../../layouts/Admin.astro';
+import SlackPreview from '../../../components/SlackPreview.astro';
 import SlackTabs from '../../../components/SlackTabs.astro';
 import { db, users, type Submission } from '../../../db';
 import { allMissions } from '../../../lib/missions';
@@ -165,7 +166,7 @@ const addTo = (id: string) => {
           {preview.people.length > 0 && (
             <Fragment>
               <p class="label">What {preview.people[0].name ?? 'they'} will get</p>
-              <pre class="slack-preview">{preview.sample}</pre>
+              <SlackPreview text={preview.sample} />
               {preview.audience.type !== 'channel' && (
                 <p class="muted">
                   {preview.people.slice(0, 12).map((p) => p.name ?? p.slackId).join(', ')}
