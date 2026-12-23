@@ -123,8 +123,8 @@ const settingsHref = here.startsWith('/app/settings')
       <svg class="fix-banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
       <p class="fix-banner-text">
         {returned.length === 1
-          ? <Fragment>Your {returnedList} project got returned for changes! Fix it and send it again to get it approved.</Fragment>
-          : <Fragment>{returnedList} got returned for changes! Fix them and send them again to get them approved.</Fragment>}
+          ? <Fragment>Your {returnedList} project got returned for changes! Fix it and submit it again to get it approved.</Fragment>
+          : <Fragment>{returnedList} got returned for changes! Fix them and submit them again to get them approved.</Fragment>}
       </p>
       <div class="fix-banner-links">
         {returned.slice(0, 3).map((r) => (
@@ -293,7 +293,7 @@ const settingsHref = here.startsWith('/app/settings')
         {returned.length === 1 ? `hey! your day ${returned[0].day} project got returned for changes` : `hey! ${returned.length} of your projects got returned for changes`}
       </h2>
       <p class="fix-pop-intro">
-        We almost approved {returned.length === 1 ? 'it' : 'them'}! Fix what the reviewer asked for and send {returned.length === 1 ? 'it' : 'them'} again, and we'll approve {returned.length === 1 ? 'it' : 'them'} right away if {returned.length === 1 ? 'it meets' : 'they meet'} all the requirements. You can resend even after the day is over.
+        We almost approved {returned.length === 1 ? 'it' : 'them'}! Fix what the reviewer asked for and submit {returned.length === 1 ? 'it' : 'them'} again, and we'll approve {returned.length === 1 ? 'it' : 'them'} right away if {returned.length === 1 ? 'it meets' : 'they meet'} all the requirements. You can resubmit even after the day is over.
       </p>
       <ul class="fix-pop-list">
         {returned.map((r) => (

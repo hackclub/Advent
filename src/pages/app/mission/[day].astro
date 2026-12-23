@@ -159,7 +159,7 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
               <p class="fix-callout-title">So close! Your reviewer asked for a fix</p>
               <p class="fix-callout-note">{submission!.reviewNote?.trim() ? `"${submission!.reviewNote.trim()}"` : 'Open your project to see what to fix.'}</p>
             </div>
-            <a class="mission-button" href={submitHref} data-cover>Fix and resend</a>
+            <a class="mission-button" href={submitHref} data-cover>Fix and resubmit</a>
           </div>
         )}
         <div class="mission-top">
@@ -193,7 +193,7 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
             // with no guide, Submit is the only button: the big striped one
             // (dashed, its red text was lost on the red stripes)
             fixing
-              ? <a class="mission-button mission-button-fix" href={submitHref} data-cover>Fix and resend</a>
+              ? <a class="mission-button mission-button-fix" href={submitHref} data-cover>Fix and resubmit</a>
               : <a class:list={['mission-button', { outline: sections.length > 0 }]} href={submitHref} data-cover>{submission ? 'Your project' : 'Submit'}</a>
           ) : (
             <span class="mission-button outline" aria-disabled="true" title={cantSubmit ?? undefined}>{closedLabel}</span>
@@ -212,7 +212,7 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
             {/* the end of the guide: send your project */}
             {i + 1 === sections.length && submitOpen && (
               <div class="guide-submit">
-                <a class="mission-button" href={submitHref} data-cover>{fixing ? 'Fix and resend' : submission ? 'See your project' : 'Submit your project!'}</a>
+                <a class="mission-button" href={submitHref} data-cover>{fixing ? 'Fix and resubmit' : submission ? 'See your project' : 'Submit your project!'}</a>
               </div>
             )}
           </article>

@@ -298,7 +298,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
 
     <div class="guide-paper">
       <article class="guide-card submit-card">
-        <h1>{fixing ? 'Fix and resend' : submission ? 'Your project' : 'Submit your project!'}</h1>
+        <h1>{fixing ? 'Fix and resubmit' : submission ? 'Your project' : 'Submit your project!'}</h1>
         <p class="submit-mission">
           {submission
             ? <Fragment>Day {day} of Advent: <strong>"{mission.title}"</strong></Fragment>
@@ -318,7 +318,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
               <ol class="fix-status-steps">
                 <li><span>Fix what they asked for in your project.</span></li>
                 <li><span>Update anything below that changed.</span></li>
-                <li><span>Press <strong>Resend for review</strong>. You can do it even after Day {day} is over.</span></li>
+                <li><span>Press <strong>Resubmit for review</strong>. You can do it even after Day {day} is over.</span></li>
               </ol>
             </div>
           </section>
@@ -698,7 +698,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             </label>
 
             <div class="submit-end">
-              <button class="mission-button" type="submit">{submission ? 'Resend for review ->' : 'Submit!'}</button>
+              <button class="mission-button" type="submit">{submission ? 'Resubmit for review ->' : 'Submit!'}</button>
             </div>
           </form>
         )}
