@@ -15,7 +15,7 @@
 import '../styles/style.css';
 import '../styles/platform.css';
 import { TOTAL_DAYS } from '../lib/schedule';
-import { daysComplete } from '../lib/submissions';
+import { daysComplete, returnedProjects } from '../lib/submissions';
 import { getSetting, MUSIC_PLAYLIST } from '../lib/settings';
 import { slackAvatar, slackUsername } from '../lib/cachet';
 import { ClientRouter } from 'astro:transitions';
@@ -62,6 +62,16 @@ void syncClubs(me);
 const daysDone = await daysComplete(me.id);
 const totalDays = TOTAL_DAYS;
 
+// projects a reviewer sent back: a banner on every page, a line on the
+// days complete card, and (on the calendar, gift shop...) a pop-up the
+// first time after each one comes back. Slack DMs them too, but not
+// everyone reads Slack, so the site has to say it loudly.
+const returned = await returnedProjects(me.id);
+const returnedDays = returned.map((r) => `Day ${r.day}`);
+const returnedList = returnedDays.length > 1
+  ? `${returnedDays.slice(0, -1).join(', ')} and ${returnedDays.at(-1)}`
+  : returnedDays[0];
+
 // the music player's YouTube playlist (set at /admin; empty = no music)
 const playlist = (await getSetting(MUSIC_PLAYLIST)) || null;
 
@@ -104,7 +114,25 @@ const settingsHref = here.startsWith('/app/settings')
   <!-- moves between platform pages without reloading, so the music keeps playing -->
   <ClientRouter />
 </head>
-<body class:list={['platform', { 'platform-mission': mission, 'platform-prizes night': current === 'prizes' }]}>
+<body class:list={['platform', { 'platform-mission': mission, 'platform-prizes night': current === 'prizes', 'has-fix-banner': returned.length > 0 }]}>
+
+  <!-- projects sent back for changes: right along the top of every page,
+       until they've all been sent again (styles: "Sent back" in platform.css) -->
+  {returned.length > 0 && (
+    <div class="fix-banner" role="status">
+      <svg class="fix-banner-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+      <p class="fix-banner-text">
+        {returned.length === 1
+          ? <Fragment>Your {returnedList} project got returned for changes! Fix it and send it again to get it approved.</Fragment>
+          : <Fragment>{returnedList} got returned for changes! Fix them and send them again to get them approved.</Fragment>}
+      </p>
+      <div class="fix-banner-links">
+        {returned.slice(0, 3).map((r) => (
+          <a href={r.href} data-cover>Fix Day {r.day}</a>
+        ))}
+      </div>
+    </div>
+  )}
 
   <!-- the blue striped strip, torn at the bottom (not on mission pages) -->
   {!mission && (
@@ -141,6 +169,7 @@ const settingsHref = here.startsWith('/app/settings')
         </svg>
         <p class="progress-count"><span>{daysDone}</span>/{totalDays}</p>
         <p class="progress-label">Days complete</p>
+        {returned.length > 0 && <p class="progress-fix">{returned.length} need{returned.length === 1 ? 's' : ''} a fix!</p>}
       </div>
 
       <!-- music player (src/components/Player.astro) -->
@@ -253,6 +282,37 @@ const settingsHref = here.startsWith('/app/settings')
 
   </main>
 
+  <!-- the pop-up about projects sent back: on the calendar-like pages (not
+       mission pages), once per time a project comes back. The script below
+       remembers in this browser which ones they've seen (data-keys). -->
+  {!mission && returned.length > 0 && (
+    <dialog class="fix-pop" data-keys={returned.map((r) => r.key).join(' ')} aria-labelledby="fix-pop-title">
+      <div class="fix-pop-card" tabindex="-1" autofocus>
+      <img class="fix-pop-snowman" src="/assets/snowman-240.webp" alt="">
+      <h2 id="fix-pop-title">
+        {returned.length === 1 ? `hey! your day ${returned[0].day} project got returned for changes` : `hey! ${returned.length} of your projects got returned for changes`}
+      </h2>
+      <p class="fix-pop-intro">
+        We almost approved {returned.length === 1 ? 'it' : 'them'}! Fix what the reviewer asked for and send {returned.length === 1 ? 'it' : 'them'} again, and we'll approve {returned.length === 1 ? 'it' : 'them'} right away if {returned.length === 1 ? 'it meets' : 'they meet'} all the requirements. You can resend even after the day is over.
+      </p>
+      <ul class="fix-pop-list">
+        {returned.map((r) => (
+          <li>
+            <div>
+              <p class="fix-pop-day">Day {r.day}: {r.title}</p>
+              <p class="fix-pop-note">{r.note ? `"${r.note}"` : 'No note this time: open it to see what to fix.'}</p>
+            </div>
+            <a class="mission-button" href={r.href} data-cover>Fix it</a>
+          </li>
+        ))}
+      </ul>
+      <form method="dialog">
+        <button class="mission-button outline" type="submit">Later</button>
+      </form>
+      </div>
+    </dialog>
+  )}
+
   <!-- narrow windows (mission pages) and phones (every page): you and the
        music player fold into this round button in the corner; clicking it
        opens them above it. Hidden on bigger windows (see platform.css). -->
@@ -338,6 +398,29 @@ const settingsHref = here.startsWith('/app/settings')
         : target.closest('.profile-wrap, .player') ? true : false;
       document.body.classList.toggle('corner-open', open);
       button.setAttribute('aria-expanded', String(open));
+    });
+  </script>
+
+  <!-- the pop-up about projects sent back: opens unless every project in it
+       was already seen in this browser. Closing it (Later, Escape, or a Fix
+       it link) counts as seen; the banner stays until they're sent again. -->
+  <script>
+    const SEEN = 'advent-fix-seen';
+    document.addEventListener('astro:page-load', () => {
+      const pop = document.querySelector<HTMLDialogElement>('dialog.fix-pop');
+      if (!pop) return;
+      const keys = pop.dataset.keys!.split(' ');
+      let seen: string[] = [];
+      try { seen = JSON.parse(localStorage.getItem(SEEN) || '[]'); } catch {}
+      if (keys.every((k) => seen.includes(k))) return;
+      const remember = () => {
+        try { localStorage.setItem(SEEN, JSON.stringify([...new Set([...seen, ...keys])].slice(-50))); } catch {}
+      };
+      pop.addEventListener('close', remember, { once: true });
+      pop.querySelectorAll('a').forEach((a) => a.addEventListener('click', remember));
+      // a click on the dimmed page round it closes it too
+      pop.addEventListener('click', (event) => { if (event.target === pop) pop.close(); });
+      pop.showModal();
     });
   </script>
 

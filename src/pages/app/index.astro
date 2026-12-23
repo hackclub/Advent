@@ -13,9 +13,10 @@ export const prerender = false;
 
 const user = Astro.locals.user!;
 const missions = await allMissions();
-const sent = new Set(
-  (await db.select({ day: submissions.day }).from(submissions).where(eq(submissions.userId, user.id))).map((s) => s.day),
-);
+const mine = await db.select({ day: submissions.day, status: submissions.status }).from(submissions).where(eq(submissions.userId, user.id));
+const sent = new Set(mine.map((s) => s.day));
+// sent back for changes: amber doors that go straight to the submit page
+const toFix = new Set(mine.filter((s) => s.status === 'changes').map((s) => s.day));
 
 // each door is one of:
 //   'today'  - its mission is open for you right now: shines, click to open it
@@ -29,7 +30,7 @@ const doors = missions.map((m) => {
   // if that day isn't over yet
   const door = sent.has(m.day) ? 'past' : state === 'open' ? 'today' : state === 'closed' ? 'past' : 'closed';
   // its picture (set at /admin/missions): a small icon above "Day N" when it's open
-  return { day: m.day, door, sent: sent.has(m.day), image: m.imageUrl };
+  return { day: m.day, door, sent: sent.has(m.day), image: m.imageUrl, fix: toFix.has(m.day) };
 });
 
 // today's door, once opened, has one or two stickers sitting in its box
@@ -80,7 +81,7 @@ const countdown = current
          card on its mission page. Inside,
          the link to that day's mission, with the mission's picture above it if it
          has one. -->
-    {doors.map(({ day, door, sent, image }) =>
+    {doors.map(({ day, door, sent, image, fix }) =>
       door === 'today' ? (
         <div class={`door door-${day} door-today${day === current?.day ? ' door-current' : ''}`} role="button" tabindex="0" aria-label={`Open day ${day}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt={`Day ${day}`}>
@@ -91,6 +92,15 @@ const countdown = current
             {image &&<img class="door-prize-image" src={image} alt="" loading="lazy" decoding="async">}
             <span class="door-prize-day">Day {day}</span>
             <span class="door-prize-button">View mission</span>
+          </a>
+        </div>
+      ) : door === 'past' && fix ? (
+        <div class={`door door-${day} door-today door-past door-fix${day === current?.day ? ' door-current' : ''}`} data-day={day}>
+          <img src={`/assets/calendar/door_${day}.webp`} alt="">
+          <a class="door-prize" href={`/app/mission/${day}/submit`} tabindex="-1" data-cover aria-label={`Day ${day}: returned for changes, fix it`}>
+            <span class="door-fix-badge" aria-hidden="true">!</span>
+            <span class="door-prize-day">Day {day}</span>
+            <span class="door-prize-button">Fix it!</span>
           </a>
         </div>
       ) : door === 'past' ? (

@@ -11,7 +11,7 @@
 body.platform {
   --base: min(
     1px,
-    calc((100vh - var(--edge-height) - 70px) / 650),       /* fit the height */
+    calc((100vh - var(--edge-height) - var(--banner-h, 0px) - 70px) / 650),       /* fit the height (minus the returned-projects banner, if it's there) */
     calc(100vw / 1490)                                    /* fit the width */
   );
   --u: var(--base);
@@ -78,7 +78,7 @@ body.platform {
    shop), hanging down over the blue strip along the top like part of it */
 .dash-logo {
   position: absolute;
-  top: calc(10 * var(--u));     /* distance from the top of the page */
+  top: calc(var(--banner-h, 0px) + 10 * var(--u));     /* distance from the top of the page (under the returned-projects banner, if it's there) */
   left: calc(28 * var(--u));   /* in line with the left column */
   z-index: 5;                  /* over the strip (the page-change cover is 100) */
   width: calc(200 * var(--u)); /* logo size: change this, the height follows */
@@ -123,7 +123,7 @@ body.platform {
 .dash-center .calendar {
   max-width: min(
     calc(1000 * var(--u)),
-    calc((100vh - var(--edge-height) - 30px - calc(105 * var(--u))) / 0.706875)
+    calc((100vh - var(--edge-height) - var(--banner-h, 0px) - 30px - calc(105 * var(--u))) / 0.706875)
   );
 }
 
@@ -1193,7 +1193,7 @@ body.platform-mission {
   /* the calendar's size unit, for the music player + you in the corner */
   --corner-base: min(
     1px,
-    calc((100vh - var(--edge-height) - 70px) / 650),
+    calc((100vh - var(--edge-height) - var(--banner-h, 0px) - 70px) / 650),
     calc(100vw / 1490)
   );
   height: auto;
@@ -1246,7 +1246,7 @@ body.platform-mission {
   --u: calc(var(--base) * 1.1);
   position: fixed;
   z-index: 5;
-  top: calc(30px + var(--edge-height) + calc(36 * var(--base)));
+  top: calc(30px + var(--edge-height) + var(--banner-h, 0px) + calc(36 * var(--base)));
   bottom: calc(30 * var(--base));
   right: calc(28 * var(--base));
   width: calc(247.5 * var(--base));
@@ -3271,4 +3271,381 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   height: 11px;
   border-radius: 0;
   clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+
+/* =====================================================
+   Returned for changes: projects a reviewer asked changes for
+   (src/layouts/Platform.astro, src/pages/app/index.astro). Amber, so
+   they can't be mistaken for the green "shipped" or red "missed" doors.
+   ===================================================== */
+
+/* the banner along the very top of every page. --banner-h is taken off
+   the page's height so the calendar still fits the screen */
+body.has-fix-banner { --banner-h: 56px; }
+.fix-banner {
+  position: relative;
+  z-index: 6;                  /* over the logo and the strip's teeth */
+  box-sizing: border-box;
+  height: var(--banner-h);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 28px;
+  background: repeating-linear-gradient(45deg, #f2a516 0 18px, #f5b532 18px 36px);
+  border-bottom: 3px solid #b35f00;
+  color: #3d1f00;
+  font-family: 'Tarif', Georgia, serif;
+}
+.fix-banner-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fix-banner-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(14px, 1.25vw, 19px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.fix-banner-links { display: flex; gap: 8px; }
+.fix-banner-links a {
+  padding: 7px 14px;
+  background: #3d1f00;
+  border-radius: 3px;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: clamp(14px, 1.2vw, 18px);
+  font-weight: 700;
+  color: #ffe9b8;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.fix-banner-links a:hover { background: #5c3000; }
+@media (max-width: 900px), (max-height: 540px) {
+  .fix-banner { height: auto; flex-wrap: wrap; padding: 10px 4vw; row-gap: 8px; }
+  .fix-banner-text { flex-basis: calc(100% - 42px); font-size: 16px; }
+  .fix-banner-links { flex-wrap: wrap; }
+  .fix-banner-links a { padding: 10px 16px; font-size: 17px; }   /* 44px to tap */
+}
+
+/* "2 need a fix!" under Days complete */
+.progress-fix {
+  position: relative;
+  display: inline-block;
+  margin: calc(8 * var(--u)) 0 0;
+  padding: calc(3 * var(--u)) calc(10 * var(--u));
+  background: #f2a516;
+  border: calc(2 * var(--u)) solid #ffd25a;
+  border-radius: 4px;
+  font-family: 'Tarif', Georgia, serif;
+  font-size: calc(16 * var(--u));
+  font-weight: 700;
+  color: #3d1f00;
+}
+@media (max-width: 900px), (max-height: 540px) {
+  body.platform:not(.platform-mission) .progress-fix { margin: 0; font-size: 15px; }
+}
+
+/* a door sent back: amber stripes with a glowing edge, a "!" in the
+   corner, and its text over the stripes (not tinted by them) */
+.door-today.door-past.door-fix.opened::before {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(217, 122, 6, 0.85) 0 calc(12 * var(--u)),
+    rgba(242, 165, 22, 0.7) calc(12 * var(--u)) calc(24 * var(--u))
+  );
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) #ffd25a, inset 0 0 calc(18 * var(--u)) calc(4 * var(--u)) rgba(255, 220, 120, 0.8);
+  animation: border-stripes 1.6s linear infinite, fix-glow 1.6s ease-in-out infinite, stripes-in 0.3s ease both;
+}
+@keyframes fix-glow {
+  50% { box-shadow: inset 0 0 0 calc(4 * var(--u)) #ffd25a, inset 0 0 calc(4 * var(--u)) 0 rgba(255, 220, 120, 0.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .door-today.door-past.door-fix.opened::before { animation: none; }
+}
+.door-fix .door-prize { z-index: 3; }
+.door-fix .door-prize-day { text-shadow: 0 1px 3px rgba(61, 31, 0, 0.8); }
+.door-fix .door-prize-button {
+  padding: calc(4 * var(--u)) calc(10 * var(--u));
+  background: #3d1f00;
+  font-size: calc(15 * var(--u));
+  color: #ffe9b8;
+}
+.door-fix-badge {
+  position: absolute;
+  top: calc(8 * var(--u));
+  right: calc(8 * var(--u));
+  display: grid;
+  place-items: center;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  background: #c83f34;
+  border: calc(3 * var(--u)) solid #fff3d6;
+  border-radius: 50%;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: calc(18 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+/* the pop-up: a piece of the guide's torn paper, with the snowman from
+   Days complete peeking over it */
+.fix-pop {
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.fix-pop::backdrop { background: rgba(10, 18, 6, 0.72); }
+.fix-pop-card {
+  --tooth: 40px;
+  position: relative;
+  margin: calc(var(--tooth) / 2 + 60px) 0 calc(var(--tooth) / 2);   /* 60 = room for the snowman */
+  padding: 26px 34px 24px;
+  background: #fffdfd;
+  border-left: 3px solid #d9bdb0;
+  border-right: 3px solid #d9bdb0;
+  color: #4a2c2a;
+  font-family: 'Tarif', Georgia, serif;
+  outline: none;                  /* it takes the focus when it opens (so no button looks pressed) */
+}
+/* the torn teeth, the same as the guide's paper */
+.fix-pop-card::before,
+.fix-pop-card::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -3px;
+  height: calc(var(--tooth) / 2 + 1px);
+  background-size: var(--tooth) 100%;
+  background-repeat: round;
+  pointer-events: none;
+}
+.fix-pop-card::before { bottom: 100%; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11' preserveAspectRatio='none'%3E%3Cpolygon points='0,11.5 10,1.6 20,11.5' fill='%23fffdfd'/%3E%3Cpolyline points='0,11 10,1.6 20,11' fill='none' stroke='%23d9bdb0' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.fix-pop-card::after  { top: 100%;    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11' preserveAspectRatio='none'%3E%3Cpolygon points='0,-0.5 10,9.4 20,-0.5' fill='%23fffdfd'/%3E%3Cpolyline points='0,0 10,9.4 20,0' fill='none' stroke='%23d9bdb0' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.fix-pop-snowman {
+  position: absolute;
+  z-index: 1;
+  right: 28px;
+  bottom: calc(100% + 4px);
+  width: 92px;
+  height: auto;
+  rotate: 6deg;
+}
+.fix-pop h2 {
+  margin: 0 100px 8px 0;          /* clear of the snowman */
+  text-wrap: balance;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: clamp(26px, 5vw, 34px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: #c83f34;
+}
+.fix-pop-intro { margin: 0 0 16px; font-size: 17px; line-height: 1.45; }
+.fix-pop-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fix-pop-list li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 2px dashed #e8cdb5;
+}
+.fix-pop-list li > div { flex: 1; min-width: 0; }
+.fix-pop-day {
+  margin: 0;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #c83f34;
+}
+.fix-pop-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fix-pop .mission-button {
+  cursor: pointer;
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 20px;
+}
+.fix-pop form {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 2px dashed #e8cdb5;
+}
+
+/* next to the day on mission and submit pages, instead of "Shipped!" */
+.mission-fix-tag {
+  margin-bottom: calc(6 * var(--u));
+  padding: calc(4 * var(--u)) calc(12 * var(--u));
+  background: #f2a516;
+  border: calc(3 * var(--u)) solid #b35f00;
+  border-radius: 4px;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: max(17px, calc(22 * var(--u)));
+  font-weight: 700;
+  color: #3d1f00;
+  white-space: nowrap;
+}
+
+/* the mission page: first thing on the card, right across its top */
+.fix-callout {
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  margin: calc(-26 * var(--u)) calc(-22 * var(--u)) calc(22 * var(--u));   /* out to the card's edges */
+  padding: calc(18 * var(--u)) calc(22 * var(--u));
+  background: repeating-linear-gradient(45deg, #fff1d1 0 14px, #ffe8b8 14px 28px);
+  border-bottom: 3px solid #f2a516;
+  border-radius: 5px 5px 0 0;
+}
+.fix-callout-icon {
+  flex: none;
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+  fill: none;
+  stroke: #b35f00;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fix-callout-text { flex: 1; min-width: 0; }
+.fix-callout-title {
+  margin: 0;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: max(20px, calc(26 * var(--u)));
+  font-weight: 700;
+  line-height: 1.1;
+  color: #b35f00;
+}
+.fix-callout-note {
+  margin: calc(5 * var(--u)) 0 0;
+  font-size: max(15px, calc(17 * var(--u)));
+  font-style: italic;
+  line-height: 1.4;
+  color: #4a2c2a;
+  overflow-wrap: anywhere;
+}
+.fix-callout .mission-button { flex: none; min-height: 48px; }
+@media (max-width: 700px) {
+  .fix-callout { flex-wrap: wrap; }
+  .fix-callout-text { flex-basis: calc(100% - 60px); }
+  .fix-callout .mission-button { flex: 1; }
+}
+
+/* the mission page's side button, while a fix is asked for: amber
+   stripes (whether it's the big first button or under Start the Guide) */
+.mission-actions .mission-button.mission-button-fix {
+  min-height: calc(45 * var(--u));
+  box-sizing: border-box;
+  background: repeating-linear-gradient(45deg, #f2a516 0 calc(10 * var(--u)), #f5b532 calc(10 * var(--u)) calc(20 * var(--u)));
+  border: calc(3 * var(--u)) solid #b35f00;
+  border-radius: 8px;
+  color: #3d1f00;
+}
+.mission-actions .mission-button.mission-button-fix:hover { scale: none; text-decoration: underline; }
+
+/* the submit page: the big box above the form */
+.fix-status {
+  margin: calc(10 * var(--u)) 0 calc(24 * var(--u));
+  border: 3px solid #d97a06;
+  border-radius: 4px;
+  background: #fff8ea;
+  overflow: hidden;
+}
+.fix-status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(10 * var(--u)) calc(14 * var(--u));
+  padding: calc(14 * var(--u)) calc(20 * var(--u));
+  background: repeating-linear-gradient(45deg, #f2a516 0 16px, #f5b532 16px 32px);
+}
+.fix-status-head h2 {
+  flex: 1;
+  margin: 0;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: max(22px, calc(30 * var(--u)));
+  line-height: 1.1;
+  color: #3d1f00;
+}
+.fix-status-tag {
+  padding: calc(3 * var(--u)) calc(10 * var(--u));
+  background: #3d1f00;
+  font-size: max(14px, calc(15 * var(--u)));
+  font-weight: 700;
+  color: #ffe9b8;
+  white-space: nowrap;
+}
+.fix-status-body { padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u)); color: #4a2c2a; }
+.fix-status-label { margin: 0; font-size: max(14px, calc(15 * var(--u))); font-weight: 700; color: #9c7656; }
+.fix-status blockquote {
+  margin: calc(6 * var(--u)) 0 calc(16 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u));
+  background: #fffdfd;
+  border: 2px dashed #e0b98c;
+  font-size: max(17px, calc(20 * var(--u)));
+  font-style: italic;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fix-status-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(14 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fix-step;
+}
+.fix-status-steps li {
+  display: flex;
+  gap: calc(10 * var(--u));
+  align-items: flex-start;
+  font-size: max(15px, calc(16 * var(--u)));
+  line-height: 1.35;
+  counter-increment: fix-step;
+}
+.fix-status-steps li::before {
+  content: counter(fix-step);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #c83f34;
+  font-weight: 700;
+  color: #fff;
+}
+.fix-status-steps strong { color: #c83f34; }
+@media (max-width: 700px) {
+  .fix-status-steps { grid-template-columns: minmax(0, 1fr); }
+  .fix-status-head h2 { flex-basis: 100%; font-size: 24px; }   /* the tag goes under it */
 }

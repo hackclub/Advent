@@ -75,8 +75,8 @@ export const AUTO: Record<AutoKind, AutoMessage> = {
     help: 'DMs someone when a reviewer asks for changes. They can resubmit from the mission page.',
     on: true,
     template:
-      ':pencil2: A reviewer asked for a few changes to your day {day} project for *{title}*.{note}\n\nMake them, then send it again here: {link}',
-    placeholders: [...PERSON, ...MISSION, '{note}'],
+      "hello hello! we almost approved your Advent day {day} project, we'll approve it once you fix it, as soon as possible!\n\nthis is what our reviewer has to say:\n\n{reviewer_note}\n\nafter fixing the issue, we'll approve your project right away if it meets all of the requirements!",
+    placeholders: [...PERSON, ...MISSION, '{note}', '{reviewer_note}'],
   },
   rejected: {
     label: 'Rejected',
@@ -198,6 +198,13 @@ function noteText(note: string | null): string {
   return `\n\nThe reviewer said:\n${quoted}`;
 }
 
+/** Just the reviewer's note, quoted, for {reviewer_note} (for templates
+ *  that introduce it themselves). Never empty, so the message still reads. */
+function reviewerNoteText(note: string | null): string {
+  const text = note?.trim() ? escapeSlack(note.trim()) : '(no note this time: see your project page)';
+  return text.split('\n').map((line) => `> ${line}`).join('\n');
+}
+
 /** Queues the DM about a submission (received, approved, changes,
  *  rejected), if that message is on. Pass a transaction to queue it with
  *  the change that caused it. */
@@ -222,6 +229,7 @@ export async function queueSubmissionMessage(
     title: escapeSlack(row.title),
     link: missionLink(row.s.day),
     note: noteText(row.s.reviewNote),
+    reviewer_note: reviewerNoteText(row.s.reviewNote),
     channel: SLACK_ADVENT_CHANNEL,
   });
   await executor.insert(slackMessages).values({
@@ -500,6 +508,7 @@ export function sampleText(
     title: escapeSlack(mission.title),
     link: missionLink(mission.day),
     note: kind === 'received' ? '' : noteText('Nice work! Next time, add a screenshot of it running to your README.'),
+    reviewer_note: reviewerNoteText('Your README needs a screenshot of it running.'),
     hours: kind === 'afternoon' ? '9' : '3',
     channel: SLACK_ADVENT_CHANNEL,
   });

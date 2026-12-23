@@ -1,7 +1,7 @@
 // Submitting a day's mission: checks everything, saves it, sends it to Ari.
 import { HACKATIME_MIN_MINUTES } from 'astro:env/server';
-import { and, count, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
-import { db, modelFiles, submissionDrafts, submissions, timeWaivers, users, type Mission, type Submission, type TimeWaiver, type User } from '../db';
+import { and, asc, count, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
+import { db, missions, modelFiles, submissionDrafts, submissions, timeWaivers, users, type Mission, type Submission, type TimeWaiver, type User } from '../db';
 import { sendToAri, withdrawFromAri } from './ari';
 import { addressShared } from './hca';
 import { queueSubmissionMessage } from './slackMessages';
@@ -25,6 +25,32 @@ export async function daysComplete(userId: string): Promise<number> {
     .from(submissions)
     .where(and(eq(submissions.userId, userId), notInArray(submissions.status, ['rejected'])));
   return shipped?.n ?? 0;
+}
+
+/** Projects a reviewer sent back for changes, oldest day first: the
+ *  banner, the calendar's amber doors and the pop-up use these. `key`
+ *  changes each time one is sent back, so the pop-up shows again. */
+export async function returnedProjects(userId: string) {
+  const rows = await db
+    .select({
+      id: submissions.id,
+      day: submissions.day,
+      title: missions.title,
+      note: submissions.reviewNote,
+      reviewedAt: submissions.reviewedAt,
+      updatedAt: submissions.updatedAt,
+    })
+    .from(submissions)
+    .innerJoin(missions, eq(missions.day, submissions.day))
+    .where(and(eq(submissions.userId, userId), eq(submissions.status, 'changes')))
+    .orderBy(asc(submissions.day));
+  return rows.map((r) => ({
+    day: r.day,
+    title: r.title,
+    note: r.note?.trim() || null,
+    href: `/app/mission/${r.day}/submit`,
+    key: `${r.id}:${(r.reviewedAt ?? r.updatedAt).getTime()}`,
+  }));
 }
 
 export async function findSubmission(userId: string, day: number): Promise<Submission | null> {

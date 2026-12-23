@@ -271,6 +271,10 @@ try {
   closesAt = window.end.toUTCString();
 }
 
+// a reviewer sent it back for changes: a big box saying what to do, and
+// the form (filled in with what they sent) to send it again
+const fixing = submission?.status === 'changes';
+
 // next to the day, like on the mission page
 const countdown = !submission && state === 'open' ? window.end.toISOString() : null;
 ---
@@ -286,21 +290,42 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
       {countdown ? (
         <span class="mission-time" data-until={countdown}>Submissions close in <span>--:--:--</span></span>
       ) : (
-        <span class="mission-time">{submission ? 'Shipped!' : hasExtraGrace(window) && acceptingSubmissions(window) ? 'EXTENDED FOR ONE HOUR' : waiver?.late && !blocked ? 'Open for you' : 'Shipping closed'}</span>
+        fixing
+          ? <span class="mission-fix-tag">Needs fixing</span>
+          : <span class="mission-time">{submission ? 'Shipped!' : hasExtraGrace(window) && acceptingSubmissions(window) ? 'EXTENDED FOR ONE HOUR' : waiver?.late && !blocked ? 'Open for you' : 'Shipping closed'}</span>
       )}
     </div>
 
     <div class="guide-paper">
       <article class="guide-card submit-card">
-        <h1>{submission && submission.status !== 'changes' ? 'Your project' : 'Submit your project!'}</h1>
+        <h1>{fixing ? 'Fix and resend' : submission ? 'Your project' : 'Submit your project!'}</h1>
         <p class="submit-mission">
-          {submission && submission.status !== 'changes'
+          {submission
             ? <Fragment>Day {day} of Advent: <strong>"{mission.title}"</strong></Fragment>
             : <Fragment>By filling this form, you're submitting a project to Day {day} of Advent: <strong>"{mission.title}"</strong>. Submissions are open until <strong>{closesAt} your time</strong>.</Fragment>}
         </p>
 
+        <!-- sent back for changes: what the reviewer said and what to do -->
+        {fixing && (
+          <section class="fix-status">
+            <div class="fix-status-head">
+              <h2>Almost approved! One fix to go</h2>
+              <span class="fix-status-tag">Not rejected</span>
+            </div>
+            <div class="fix-status-body">
+              <p class="fix-status-label">Your reviewer says</p>
+              <blockquote>{submission!.reviewNote?.trim() || "They didn't leave a note. Check the mission's requirements, or ask in #advent."}</blockquote>
+              <ol class="fix-status-steps">
+                <li><span>Fix what they asked for in your project.</span></li>
+                <li><span>Update anything below that changed.</span></li>
+                <li><span>Press <strong>Resend for review</strong>. You can do it even after Day {day} is over.</span></li>
+              </ol>
+            </div>
+          </section>
+        )}
+
         <!-- once you've sent it: how the review is going -->
-        {submission && (
+        {submission && !fixing && (
           <section class={`submit-status status-${submission.status}`}>
             <h2>{statusText[submission.status].title}</h2>
             <p>{statusText[submission.status].text}</p>
@@ -673,7 +698,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             </label>
 
             <div class="submit-end">
-              <button class="mission-button" type="submit">{submission ? 'Send it again ->' : 'Submit!'}</button>
+              <button class="mission-button" type="submit">{submission ? 'Resend for review ->' : 'Submit!'}</button>
             </div>
           </form>
         )}
