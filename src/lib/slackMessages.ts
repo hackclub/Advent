@@ -148,7 +148,7 @@ export async function saveMuted(userId: string, muted: string[]): Promise<void> 
 }
 
 /** The grey line itself, for a group from footerFor. */
-export const footerText = (footer: string) => `Advent · ${footer} · <${settingsLink()}|Choose which messages you get>`;
+export const footerText = (footer: string) => `_${footer}_ · <${settingsLink()}|Choose which messages you get>`;
 
 /** A message's blocks: the text, and under a DM people can turn off, the
  *  grey line linking to /app/settings. Null when the plain text will do. */

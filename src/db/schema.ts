@@ -421,7 +421,7 @@ export const slackMessages = pgTable(
     submissionId: uuid('submission_id').references(() => submissions.id, { onDelete: 'set null' }),
     /** the message, placeholders filled in (Slack mrkdwn) */
     text: text('text').notNull(),
-    /** the grey line under a DM ("Advent · Reminders · Choose which
+    /** the grey line under a DM ("_Reminders_ · Choose which
      *  messages you get"): the message's group, or null for none */
     footer: text('footer'),
     /** for messages sent once per person (say, day 3's 3pm reminder to
