@@ -187,8 +187,8 @@ export const submissions = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     /** ...and the Hackatime projects Lapse synced those timelapses to, so
-     *  they can't be sent with another day's mission either (not sent to
-     *  Ari: the timelapses' time goes as program time) */
+     *  the timelapses' time in them isn't counted again for another day's
+     *  mission (not sent to Ari: the timelapses' time goes as program time) */
     lapseHackatimeProjects: text('lapse_hackatime_projects')
       .array()
       .notNull()

@@ -2541,10 +2541,6 @@ body.platform-prizes .events { visibility: hidden; }
   white-space: nowrap;
 }
 .picker-time.is-today { color: #c83f34; font-weight: 700; }
-/* sent with another day's mission: listed, but it can't be picked again */
-.picker-row.is-used { cursor: default; opacity: 0.55; }
-.picker-row.is-used:hover { background: none; }
-.picker-row.is-used input { cursor: default; background: #f6ece9; }
 .picker-empty { padding: calc(12 * var(--u)) calc(14 * var(--u)); color: #9c7656; }
 
 /* Lapse timelapses (hardware missions): a grid of cards instead of rows.

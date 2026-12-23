@@ -62,23 +62,106 @@ export async function findSubmission(userId: string, day: number): Promise<Submi
   return row ?? null;
 }
 
-/** The Hackatime projects this person has already sent with another day's
- *  mission (any status: only "Undo ship" frees them, by deleting it), each
- *  with the day it went with: picked themselves, or synced to Lapse
- *  timelapses that were sent. A project counts for one mission only. */
-export async function usedProjects(userId: string, day: number): Promise<Map<string, number>> {
+type Span = { start: Date; end: Date };
+
+/** Lapse's createdAt may be when it started or when it stopped: take both,
+ *  so the span is wide enough either way */
+const timelapseSpan = (t: TimelapseOption): Span => ({
+  start: new Date(t.createdAt.getTime() - t.seconds * 1000),
+  end: new Date(t.createdAt.getTime() + t.seconds * 1000),
+});
+
+/** Hackatime time this person already sent with another day's mission, by
+ *  project, each span with the day it went with. A project can go with
+ *  any number of missions, but its time counts for one only: a mission
+ *  picked directly counted its window (through its grace), and timelapses
+ *  sent with a hardware mission counted their own span of their project. */
+export async function countedProjectTime(user: User, day: number, projects: string[]): Promise<Map<string, (Span & { day: number })[]>> {
+  const counted = new Map<string, (Span & { day: number })[]>();
+  if (!projects.length) return counted;
+  const wanted = new Set(projects);
+  const add = (p: string, span: Span & { day: number }) => counted.set(p, [...(counted.get(p) ?? []), span]);
   const rows = await db
-    .select({ day: submissions.day, projects: submissions.hackatimeProjects, viaLapse: submissions.lapseHackatimeProjects })
+    .select({
+      day: submissions.day,
+      projects: submissions.hackatimeProjects,
+      viaLapse: submissions.lapseHackatimeProjects,
+      timelapses: submissions.lapseTimelapses,
+      start: submissions.windowStart,
+      end: submissions.windowEnd,
+    })
     .from(submissions)
-    .where(and(eq(submissions.userId, userId), ne(submissions.day, day)));
-  const used = new Map<string, number>();
-  for (const row of rows) for (const p of [...row.projects, ...row.viaLapse]) if (!used.has(p)) used.set(p, row.day);
-  return used;
+    .where(and(eq(submissions.userId, user.id), ne(submissions.day, day)));
+  for (const row of rows) {
+    const window = { day: row.day, start: row.start, end: submitsUntil({ start: row.start, end: row.end }) };
+    for (const p of row.projects) if (wanted.has(p)) add(p, window);
+  }
+  // time sent as timelapses: their own spans, from Lapse
+  const viaLapse = rows.filter((r) => r.timelapses.length && r.viaLapse.some((p) => wanted.has(p)));
+  if (viaLapse.length) {
+    const sentWith = new Map(viaLapse.flatMap((r) => r.timelapses.map((t) => [t, r.day] as const)));
+    if (lapseApiEnabled()) {
+      const all = await timelapseOptions(user, localMidnight(TRACKING_START_DATE, MISSION_TIME_ZONE), new Date());
+      for (const t of all) {
+        const sent = sentWith.get(t.id);
+        if (sent !== undefined && t.hackatimeProject && wanted.has(t.hackatimeProject)) add(t.hackatimeProject, { day: sent, ...timelapseSpan(t) });
+      }
+    } else {
+      // can't ask Lapse: everything up to that mission's close counted
+      for (const r of viaLapse) {
+        const span = { day: r.day, start: localMidnight(TRACKING_START_DATE, MISSION_TIME_ZONE), end: submitsUntil({ start: r.start, end: r.end }) };
+        for (const p of r.viaLapse) if (wanted.has(p)) add(p, span);
+      }
+    }
+  }
+  return counted;
+}
+
+/** `span` without the parts any of `taken` covers. */
+function subtract(span: Span, taken: Span[]): Span[] {
+  let left = [span];
+  for (const t of taken) {
+    left = left.flatMap((s) => {
+      if (t.end <= s.start || t.start >= s.end) return [s];
+      return [
+        ...(t.start > s.start ? [{ start: s.start, end: t.start }] : []),
+        ...(t.end < s.end ? [{ start: t.end, end: s.end }] : []),
+      ];
+    });
+  }
+  return left;
+}
+
+/** Seconds in these projects between `start` and `end`, leaving out time
+ *  already sent with another day's mission (countedProjectTime), and the
+ *  days whose time was left out. */
+export async function uncountedSeconds(
+  user: User,
+  day: number,
+  projects: string[],
+  start: Date,
+  end: Date,
+): Promise<{ seconds: number; overlapDays: number[] }> {
+  const counted = await countedProjectTime(user, day, projects);
+  // what's left of the window for each project, grouped by span so each
+  // span is one Hackatime call (almost always the whole window)
+  const bySpan = new Map<string, { span: Span; projects: string[] }>();
+  const overlapDays = new Set<number>();
+  for (const p of projects) {
+    const taken = (counted.get(p) ?? []).filter((t) => t.start < end && t.end > start);
+    for (const t of taken) overlapDays.add(t.day);
+    for (const span of subtract({ start, end }, taken)) {
+      const key = `${span.start.getTime()}-${span.end.getTime()}`;
+      bySpan.set(key, { span, projects: [...(bySpan.get(key)?.projects ?? []), p] });
+    }
+  }
+  const parts = await Promise.all([...bySpan.values()].map((g) => secondsBetween(user.slackId!, g.projects, g.span.start, g.span.end)));
+  return { seconds: parts.reduce((a, b) => a + b, 0), overlapDays: [...overlapDays].sort((a, b) => a - b) };
 }
 
 /** The Lapse timelapses this person has already sent with another day's
- *  mission, each with the day it went with: like a Hackatime project, a
- *  timelapse counts for one mission only. */
+ *  mission, each with the day it went with: a timelapse counts for one
+ *  mission only. */
 export async function usedTimelapses(userId: string, day: number): Promise<Map<string, number>> {
   const rows = await db
     .select({ day: submissions.day, timelapses: submissions.lapseTimelapses })
@@ -120,10 +203,7 @@ export async function availableTimelapses(user: User, day: number, end: Date): P
     usedTimelapses(user.id, day),
     pickedProjectWindows(user.id, day),
   ]);
-  // Lapse's createdAt may be when it started or when it stopped: take
-  // both, so the span is wide enough either way
-  const overlaps = (t: TimelapseOption, w: { start: Date; end: Date }) =>
-    t.createdAt.getTime() - t.seconds * 1000 < w.end.getTime() && t.createdAt.getTime() + t.seconds * 1000 > w.start.getTime();
+  const overlaps = (t: TimelapseOption, w: Span) => timelapseSpan(t).start < w.end && timelapseSpan(t).end > w.start;
   return timelapses.filter(
     (t) => !usedT.has(t.id) && !(t.hackatimeProject && picked.get(t.hackatimeProject)?.some((w) => overlaps(t, w))),
   );
@@ -479,6 +559,7 @@ export async function submitMission(
   // (with a waiver and nothing picked, there's nothing to check)
   let seconds = 0;
   let lapseHackatimeProjects: string[] = [];
+  let overlapDays: number[] = [];   // days whose time in those projects was left out
   const end = now < submitsUntil(window) ? now : submitsUntil(window);
   if (timelapseIds.length) {
     // Lapse timelapses: theirs, recorded since tracking started, and not
@@ -505,12 +586,7 @@ export async function submitMission(
       throw error;
     }
   } else if (projects.length) {
-    // each project goes with one mission only
-    const used = await usedProjects(user.id, mission.day);
-    const reused = projects.find((p) => used.has(p));
-    if (reused) {
-      return { ok: false, error: `You already sent "${reused}" with day ${used.get(reused)}: pick a project you started for today's mission.` };
-    }
+    // a project can go with more than one mission, but its time counts once
     try {
       const known = new Set(await listProjects(user.slackId!));
       if (projects.some((p) => !known.has(p))) return { ok: false, error: "One of those isn't one of your Hackatime projects." };
@@ -521,9 +597,9 @@ export async function submitMission(
           return { ok: false, error: "Today's mission needs your time recorded with Lapse: pick only your Lapse recordings." };
         }
       }
-      seconds = await secondsBetween(user.slackId!, projects, window.start, end);
+      ({ seconds, overlapDays } = await uncountedSeconds(user, mission.day, projects, window.start, end));
     } catch (error) {
-      if (error instanceof HackatimeError) return { ok: false, error: error.message };
+      if (error instanceof HackatimeError || error instanceof LapseError) return { ok: false, error: error.message };
       throw error;
     }
   }
@@ -532,7 +608,7 @@ export async function submitMission(
       ok: false,
       error: asks.lapse
         ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ' recorded today'}: you need at least ${HACKATIME_MIN_MINUTES} minutes.`
-        : `Hackatime shows ${formatDuration(seconds)} in those projects today: you need at least ${HACKATIME_MIN_MINUTES} minutes.`,
+        : `Hackatime shows ${formatDuration(seconds)} in those projects today${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${HACKATIME_MIN_MINUTES} minutes.`,
     };
   }
 
