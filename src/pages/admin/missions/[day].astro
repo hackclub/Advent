@@ -370,6 +370,7 @@ const waivers = await db
       if (back && e.to.pathname + e.to.search === here) return stay();   // we never left
       if (!isDirty() || confirm('Leave without saving? Your changes to this mission will be lost.')) return;
       stay();
+      document.dispatchEvent(new Event('advent:stay'));   // no blue strip (PageCover.astro)
       if (back) history.go(place - history.state.index);
     }, { signal });
     document.addEventListener('astro:before-swap', () => {

@@ -1,0 +1,84 @@
+---
+// The page transition: links with data-cover (like a door's mission link,
+// or the ones between the platform and /admin) pull this blue torn strip
+// down over the whole screen. The next page starts with its own strip
+// already covering it, which then lifts away. Every page it can go to needs
+// this component, so it's in both Platform.astro and Admin.astro.
+import '../styles/page-cover.css';
+---
+<div class="page-cover torn torn-bottom" aria-hidden="true">
+  <section class="top-strip"></section>
+  <div class="torn-line bottom"></div>
+</div>
+
+<!-- the code (runs once, whichever page loads first) -->
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  let covering = false;       // true from the click until the strip has lifted
+  let dropped: Promise<void>; // done when the strip has finished coming down
+
+  // capture (true): runs before Astro's own link handling
+  document.addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-cover]');
+    const cover = document.querySelector<HTMLElement>('.page-cover');
+    if (!link || !cover || covering) return;
+    // new tab / window: let the browser do it
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // people who've turned off animations get the normal page change
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    covering = true;
+    cover.classList.add('dropping');
+    dropped = new Promise((done) => cover.addEventListener('animationend', () => done(), { once: true }));
+    navigate(link.href);
+  }, true);
+
+  // someone chose to stay on the page after all (unsaved changes in the
+  // mission editor): put the strip away again
+  document.addEventListener('advent:stay', () => {
+    document.querySelector('.page-cover')?.classList.remove('dropping');
+    covering = false;
+  });
+
+  // load the new page while the strip comes down, and only swap once
+  // it's down (and the page is loaded)
+  document.addEventListener('astro:before-preparation', (event) => {
+    if (!covering) return;
+    const load = event.loader;
+    event.loader = async () => {
+      await Promise.all([load(), dropped]);
+    };
+  });
+
+  // no fade: the strip is the transition
+  document.addEventListener('astro:before-swap', (event) => {
+    if (!covering) return;
+    event.viewTransition.skipTransition();
+    event.viewTransition.ready.catch(() => {}); // skipping makes this "fail": that's fine
+  });
+
+  // the new page is in (and not drawn yet): its strip starts covering it
+  document.addEventListener('astro:after-swap', () => {
+    if (covering) document.querySelector('.page-cover')?.classList.add('covered');
+  });
+
+  // once the pictures you'd see are loaded (or after 1 second at most),
+  // lift the strip away
+  document.addEventListener('astro:page-load', async () => {
+    const cover = document.querySelector<HTMLElement>('.page-cover');
+    if (!covering || !cover) return;
+    const pictures = [...document.querySelectorAll('img')].filter((img) => img.getBoundingClientRect().top < innerHeight);
+    await Promise.race([
+      Promise.all(pictures.map((img) => img.decode().catch(() => {}))),
+      new Promise((done) => setTimeout(done, 1000)),
+    ]);
+    cover.classList.replace('covered', 'lifting');
+    cover.addEventListener('animationend', () => {
+      cover.classList.remove('lifting');
+      covering = false;
+    }, { once: true });
+  });
+</script>

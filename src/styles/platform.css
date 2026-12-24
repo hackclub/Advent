@@ -25,29 +25,6 @@ body.platform {
     #233a17;
 }
 
-/* the blue striped strip along the top, torn at the bottom */
-.top-strip {
-  height: calc(var(--edge-height) + 30px);   /* 30px of blue above the teeth */
-  background: repeating-linear-gradient(
-    90deg,
-    #12306f 0 14px,
-    #173573 14px 28px
-  );
-}
-
-/* its own simpler torn mask (the shared one needs a taller section):
-   solid blue, then the torn teeth along the bottom */
-.torn > .top-strip {
-  -webkit-mask-image: linear-gradient(#000, #000), var(--torn-shape-bottom);
-          mask-image: linear-gradient(#000, #000), var(--torn-shape-bottom);
-  -webkit-mask-size: 100% calc(100% - var(--edge-height) + 1px), var(--edge-width) var(--edge-height);
-          mask-size: 100% calc(100% - var(--edge-height) + 1px), var(--edge-width) var(--edge-height);
-  -webkit-mask-position: center top, center bottom;
-          mask-position: center top, center bottom;
-  -webkit-mask-repeat: no-repeat;
-          mask-repeat: no-repeat;
-}
-
 /* =====================================================
    Layout: left column | calendar | right column
    ===================================================== */
@@ -873,47 +850,9 @@ button.profile-logout {
 }
 
 /* =====================================================
-   Page transition (the code is at the bottom of Platform.astro)
-   Clicking a link with data-cover (a door's mission link) pulls the blue
-   torn strip down until it covers the whole screen. The next page starts
-   with its own strip covering it, which lifts up and away.
+   Page transition (src/components/PageCover.astro, page-cover.css): what's
+   different about it on each kind of platform page
    ===================================================== */
-.torn.page-cover {          /* .torn too, so style.css's .torn rules can't win */
-  position: fixed;
-  z-index: 100;              /* in front of everything */
-  top: 0;
-  left: 0;
-  right: 0;
-  margin: 0;
-  visibility: hidden;        /* only there while it's moving */
-  pointer-events: none;
-  /* starts exactly where the strip is on the calendar: pulled up so only
-     its bottom (the strip's height) is on screen */
-  translate: 0 calc(30px - 100vh);
-}
-.torn.page-cover .top-strip {
-  height: calc(100vh + var(--edge-height));   /* a full screen, plus the teeth below it */
-}
-
-.torn.page-cover.dropping {
-  visibility: visible;
-  pointer-events: auto;      /* no clicking while the page changes */
-  animation: cover-drop 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards;   /* 0.7s = how long it takes to come down */
-}
-.torn.page-cover.covered {      /* the new page, before the strip lifts */
-  visibility: visible;
-  pointer-events: auto;
-  translate: 0 0;
-}
-.torn.page-cover.lifting {
-  visibility: visible;
-  animation: cover-lift 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards;   /* how long it takes to go up */
-}
-
-@keyframes cover-drop {
-  from { translate: 0 calc(30px - 100vh); }
-  to   { translate: 0 0; }                              /* covering the screen */
-}
 /* the calendar's logo: leaving the calendar, it slides up off the screen
    first (0.25s), then the strip comes down. Arriving, it stays up there
    while the strip goes back up, then slides back down at the end */
@@ -933,10 +872,6 @@ body:has(.page-cover.lifting) .dash-logo {
 /* mission pages have no blue strip at the top, so there it comes down
    from above the screen instead */
 .platform-mission .torn.page-cover.dropping { animation-name: cover-drop-from-above; }
-@keyframes cover-drop-from-above {
-  from { translate: 0 calc(-100% - var(--edge-height)); }
-  to   { translate: 0 0; }
-}
 
 /* arriving on the calendar: it goes back up to become the calendar's own
    blue strip at the top */
@@ -950,11 +885,6 @@ body:has(.page-cover.lifting) .dash-logo {
    screen (after the logo has gone up) and goes all the way back up */
 body.platform.platform-prizes .torn.page-cover.dropping { animation-name: cover-drop-from-above; animation-fill-mode: both; }   /* above the screen from the very start, even while waiting */
 body.platform.platform-prizes .torn.page-cover.lifting { animation-name: cover-lift; }
-
-@keyframes cover-lift {
-  from { translate: 0 0; }
-  to   { translate: 0 calc(-100% - var(--edge-height)); }   /* gone off the top */
-}
 
 /* =====================================================
    Small screens
@@ -2898,12 +2828,6 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   /* the stripes drift slowly. Each pattern is one tile wide (for the
      diagonal ones: one stripe of each colour x 1.41421, so the tiles join)
      and slides along by exactly one tile, so it loops seamlessly. */
-  .top-strip {
-    background-size: 28px 100%;   /* 28 = one stripe of each blue */
-    animation: strip-drift 6s linear infinite;
-  }
-  @keyframes strip-drift { to { background-position: 28px 0; } }
-
   .player,
   .profile { --stripe: 16px; }
   .mission-back,

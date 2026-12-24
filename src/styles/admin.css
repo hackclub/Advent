@@ -85,6 +85,9 @@ body.admin {
 .admin-side .player button { padding: 0; border: 0; background: none; color: var(--cream); line-height: 0; }
 .admin-side .player-volume { margin: 12px 24px 0; }
 
+/* the page transition (page-cover.css): no blue strip here, so it comes down from above the screen */
+.admin .torn.page-cover.dropping { animation-name: cover-drop-from-above; }
+
 /* ---------- page ---------- */
 .admin main { min-width: 0; max-width: 1240px; box-sizing: border-box; padding: 28px 36px 72px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }

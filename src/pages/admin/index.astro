@@ -77,7 +77,7 @@ const stuck = await db
           <div class="links">
             <a href={`/admin/submissions/?day=${live.m.day}`}>See its submissions</a>
             <a href={`/admin/feedback/?day=${live.m.day}`}>Guide feedback ({liveStats?.withFeedback ?? 0})</a>
-            <a href={`/app/mission/${live.m.day}/`}>Preview</a>
+            <a href={`/app/mission/${live.m.day}/`} data-cover>Preview</a>
           </div>
         </Fragment>
       ) : next ? (

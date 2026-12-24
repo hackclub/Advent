@@ -1,0 +1,86 @@
+/* =====================================================
+   The blue striped strip, and the page transition made from it
+   (src/components/PageCover.astro), on the platform and at /admin.
+   Clicking a link with data-cover (a door's mission link, Admin) pulls the
+   strip down until it covers the whole screen. The next page starts with
+   its own strip covering it, which lifts up and away. platform.css and
+   admin.css change where it starts and ends on their pages.
+   ===================================================== */
+
+/* the blue striped strip along the top, torn at the bottom */
+.top-strip {
+  height: calc(var(--edge-height) + 30px);   /* 30px of blue above the teeth */
+  background: repeating-linear-gradient(
+    90deg,
+    #12306f 0 14px,
+    #173573 14px 28px
+  );
+}
+
+/* its own simpler torn mask (the shared one needs a taller section):
+   solid blue, then the torn teeth along the bottom */
+.torn > .top-strip {
+  -webkit-mask-image: linear-gradient(#000, #000), var(--torn-shape-bottom);
+          mask-image: linear-gradient(#000, #000), var(--torn-shape-bottom);
+  -webkit-mask-size: 100% calc(100% - var(--edge-height) + 1px), var(--edge-width) var(--edge-height);
+          mask-size: 100% calc(100% - var(--edge-height) + 1px), var(--edge-width) var(--edge-height);
+  -webkit-mask-position: center top, center bottom;
+          mask-position: center top, center bottom;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+
+/* the stripes drift slowly (see "slide along by exactly one tile" in platform.css) */
+@media (prefers-reduced-motion: no-preference) {
+  .top-strip {
+    background-size: 28px 100%;   /* 28 = one stripe of each blue */
+    animation: strip-drift 6s linear infinite;
+  }
+  @keyframes strip-drift { to { background-position: 28px 0; } }
+}
+
+.torn.page-cover {          /* .torn too, so style.css's .torn rules can't win */
+  position: fixed;
+  z-index: 100;              /* in front of everything */
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  visibility: hidden;        /* only there while it's moving */
+  pointer-events: none;
+  /* starts exactly where the strip is on the calendar: pulled up so only
+     its bottom (the strip's height) is on screen */
+  translate: 0 calc(30px - 100vh);
+}
+.torn.page-cover .top-strip {
+  height: calc(100vh + var(--edge-height));   /* a full screen, plus the teeth below it */
+}
+
+.torn.page-cover.dropping {
+  visibility: visible;
+  pointer-events: auto;      /* no clicking while the page changes */
+  animation: cover-drop 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards;   /* 0.7s = how long it takes to come down */
+}
+.torn.page-cover.covered {      /* the new page, before the strip lifts */
+  visibility: visible;
+  pointer-events: auto;
+  translate: 0 0;
+}
+.torn.page-cover.lifting {
+  visibility: visible;
+  animation: cover-lift 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards;   /* how long it takes to go up */
+}
+
+@keyframes cover-drop {
+  from { translate: 0 calc(30px - 100vh); }
+  to   { translate: 0 0; }                              /* covering the screen */
+}
+/* from above the screen, on pages with no blue strip at the top */
+@keyframes cover-drop-from-above {
+  from { translate: 0 calc(-100% - var(--edge-height)); }
+  to   { translate: 0 0; }
+}
+@keyframes cover-lift {
+  from { translate: 0 0; }
+  to   { translate: 0 calc(-100% - var(--edge-height)); }   /* gone off the top */
+}

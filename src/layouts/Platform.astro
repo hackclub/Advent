@@ -13,6 +13,7 @@
 // the middle (scrolling there), and the music player, menu and you exactly
 // where they are on the calendar, as is the logo (no days complete or events).
 import '../styles/style.css';
+import '../styles/page-cover.css';
 import '../styles/player.css';
 import '../styles/platform.css';
 import { TOTAL_DAYS } from '../lib/schedule';
@@ -21,6 +22,7 @@ import { getSetting, MUSIC_PLAYLIST } from '../lib/settings';
 import { slackAvatar, slackUsername } from '../lib/cachet';
 import { ClientRouter } from 'astro:transitions';
 import Player from '../components/Player.astro';
+import PageCover from '../components/PageCover.astro';
 import { communityEvents, LUMA_URL } from '../lib/luma';
 import { syncClubs } from '../lib/clubs';
 
@@ -84,9 +86,9 @@ const menu = [
   { id: 'faq', label: 'FAQ', href: 'https://hackclub.enterprise.slack.com/docs/T0266FRGM/F0CS2CV8CDB', external: true },
   { id: 'credits', label: 'Credits', href: '/app/credits/' },
   // only organisers (ADMIN_SLACK_IDS, or the organisers' Slack channel) see this one
-  ...(Astro.locals.isAdmin ? [{ id: 'admin', label: 'Admin', href: '/admin/' }] : []),
+  ...(Astro.locals.isAdmin ? [{ id: 'admin', label: 'Admin', href: '/admin/', cover: true }] : []),
   // the Clubs Team: /admin/clubs only
-  ...(Astro.locals.isClubsTeam ? [{ id: 'admin', label: 'Clubs admin', href: '/admin/clubs/' }] : []),
+  ...(Astro.locals.isClubsTeam ? [{ id: 'admin', label: 'Clubs admin', href: '/admin/clubs/', cover: true }] : []),
 ];
 // Settings remembers the page you opened it from, so its back button takes
 // you back there (not on the settings page itself: keep the one it has)
@@ -323,14 +325,8 @@ const settingsHref = here.startsWith('/app/settings')
     <span class="corner-note" aria-hidden="true">&#9835;</span>
   </button>
 
-  <!-- the page transition: links with data-cover (like a door's mission
-       link) pull this blue torn strip down over the whole screen. The next
-       page starts with its own strip already covering it, which then lifts
-       away. (code below, styles in platform.css) -->
-  <div class="page-cover torn torn-bottom" aria-hidden="true">
-    <section class="top-strip"></section>
-    <div class="torn-line bottom"></div>
-  </div>
+  <!-- the page transition (src/components/PageCover.astro) -->
+  <PageCover />
 
   <!-- the music player's code. Runs once: the player stays as you move between pages -->
   <script>
@@ -423,71 +419,6 @@ const settingsHref = here.startsWith('/app/settings')
       // a click on the dimmed page round it closes it too
       pop.addEventListener('click', (event) => { if (event.target === pop) pop.close(); });
       pop.showModal();
-    });
-  </script>
-
-  <!-- the page transition's code (runs once) -->
-  <script>
-    import { navigate } from 'astro:transitions/client';
-
-    let covering = false;       // true from the click until the strip has lifted
-    let dropped: Promise<void>; // done when the strip has finished coming down
-
-    // capture (true): runs before Astro's own link handling
-    document.addEventListener('click', (event) => {
-      const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-cover]');
-      const cover = document.querySelector<HTMLElement>('.page-cover');
-      if (!link || !cover || covering) return;
-      // new tab / window: let the browser do it
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      // people who've turned off animations get the normal page change
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      event.preventDefault();
-      event.stopPropagation();
-
-      covering = true;
-      cover.classList.add('dropping');
-      dropped = new Promise((done) => cover.addEventListener('animationend', () => done(), { once: true }));
-      navigate(link.href);
-    }, true);
-
-    // load the new page while the strip comes down, and only swap once
-    // it's down (and the page is loaded)
-    document.addEventListener('astro:before-preparation', (event) => {
-      if (!covering) return;
-      const load = event.loader;
-      event.loader = async () => {
-        await Promise.all([load(), dropped]);
-      };
-    });
-
-    // no fade: the strip is the transition
-    document.addEventListener('astro:before-swap', (event) => {
-      if (!covering) return;
-      event.viewTransition.skipTransition();
-      event.viewTransition.ready.catch(() => {}); // skipping makes this "fail": that's fine
-    });
-
-    // the new page is in (and not drawn yet): its strip starts covering it
-    document.addEventListener('astro:after-swap', () => {
-      if (covering) document.querySelector('.page-cover')?.classList.add('covered');
-    });
-
-    // once the pictures you'd see are loaded (or after 1 second at most),
-    // lift the strip away
-    document.addEventListener('astro:page-load', async () => {
-      const cover = document.querySelector<HTMLElement>('.page-cover');
-      if (!covering || !cover) return;
-      const pictures = [...document.querySelectorAll('img')].filter((img) => img.getBoundingClientRect().top < innerHeight);
-      await Promise.race([
-        Promise.all(pictures.map((img) => img.decode().catch(() => {}))),
-        new Promise((done) => setTimeout(done, 1000)),
-      ]);
-      cover.classList.replace('covered', 'lifting');
-      cover.addEventListener('animationend', () => {
-        cover.classList.remove('lifting');
-        covering = false;
-      }, { once: true });
     });
   </script>
 

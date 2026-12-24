@@ -71,7 +71,7 @@ if (Astro.request.method === 'POST') {
 const rows = await db.select().from(prizes).orderBy(asc(prizes.position), asc(prizes.createdAt));
 ---
 <Admin title="Gift shop" section="prizes" subtitle="The prizes on the gift shop page. Tier I's stickers are fixed, so they're not here.">
-  <a slot="actions" class="button ghost" href="/app/prizes/">See the gift shop →</a>
+  <a slot="actions" class="button ghost" href="/app/prizes/" data-cover>See the gift shop →</a>
   {error && <p class="notice error" id="top">{error}</p>}
 
   <!-- one place to add a prize: pick its tier here -->

@@ -44,7 +44,7 @@ const published = missions.filter((m) => m.published).length;
           )}
           <div class="links">
             <a href={`/admin/missions/${m.day}/`}>Edit</a>
-            <a href={`/app/mission/${m.day}/`}>Preview</a>
+            <a href={`/app/mission/${m.day}/`} data-cover>Preview</a>
             {d && <a href={`/admin/submissions/?day=${m.day}`}>Submissions</a>}
             {d?.withFeedback ? <a href={`/admin/feedback/?day=${m.day}`}>Feedback ({d.withFeedback})</a> : null}
           </div>
