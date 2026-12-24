@@ -2,6 +2,7 @@
 // "ship", and Ari tells us the reviewer's decision through a webhook
 // (src/pages/api/webhooks/ari.ts).
 import { Ari, AriApiError, AriInputError } from '@hackclub/ari';
+import { comboKind, comboLabel } from './combo';
 import { ARI_PROGRAM_ID, ARI_SIGNING_SECRET } from 'astro:env/server';
 import { eq } from 'drizzle-orm';
 import { db, missions, submissions, users } from '../db';
@@ -95,11 +96,18 @@ export async function sendToAri(
     // is the demo link. Hardware missions go there too, with their GitHub
     // repo (there's no playable link, so the repo is the demo link as well).
     // The rest go on its software track.
-    const track = m.cad
+    // Combo missions: as the parts the project involves would go. CAD alone
+    // goes like a CAD mission; with a repo (hardware or software too), the
+    // real repo, on the hardware track when there's a CAD or hardware part
+    const combo = m.combo ? comboKind(s.projectKinds ?? []) : null;
+    const designOnly = combo ? combo.cad && !combo.repo : m.cad;
+    const track = designOnly
       ? { track: 'hardware' as const, repo_url: `${import.meta.env.SITE}/git/${s.id}.git`, demo_url: s.codeUrl }
-      : m.hardware
-        ? { track: 'hardware' as const, repo_url: s.codeUrl, demo_url: s.codeUrl }
-        : { track: 'software' as const, repo_url: s.codeUrl, demo_url: s.demoUrl ?? s.codeUrl };
+      : combo && (combo.cad || combo.hardware)
+        ? { track: 'hardware' as const, repo_url: s.codeUrl, demo_url: s.demoUrl ?? s.printablesUrl ?? s.codeUrl }
+        : m.hardware
+          ? { track: 'hardware' as const, repo_url: s.codeUrl, demo_url: s.codeUrl }
+          : { track: 'software' as const, repo_url: s.codeUrl, demo_url: s.demoUrl ?? s.codeUrl };
     const result = await ari().ships.create({
       external_id: s.id,
       title: `Advent day ${s.day}: ${m.title}`.slice(0, 200),
@@ -107,6 +115,11 @@ export async function sendToAri(
       // so does a time waiver, since Ari will measure little or no time
       description: [
         s.description,
+        // combo missions: which past missions it combines
+        s.projectKinds?.length && `My project involves: ${comboLabel(s.projectKinds)}`,
+        s.printablesUrl && `My design on Printables: ${s.printablesUrl}`,
+        s.itchUrl && s.itchUrl !== s.demoUrl && `My game on itch.io: ${s.itchUrl}`,
+        s.botChannelUrl && s.botChannelUrl !== s.demoUrl && `My bot's channel: ${s.botChannelUrl}`,
         s.guideTrack && `Guide I followed: ${s.guideTrack}`,
         s.twist && `What I made my own: ${s.twist}`,
         // music missions: their tune, to listen to
@@ -146,7 +159,7 @@ export async function sendToAri(
       // description makes that entry, with no minutes: Ari adds a journal's
       // minutes to the Lapse time it measures ("Devlogs"), which would count
       // the same work twice. Software ships go to fraud review on their commits.
-      ...(m.cad
+      ...(designOnly
         ? { journals: [{ at: s.submittedAt, minutes: 0, text: s.description }] }
         : { evidence: ['commits'] as const }),
       // Ari counts a ship with the same ship date as one it already has
@@ -161,6 +174,11 @@ export async function sendToAri(
         lapse_timelapses: s.lapseTimelapses.map(timelapseUrl),   // ...picked straight from Lapse (LAPSE_PROGRAM_KEY): their durations are the program-added time
         twist: s.twist,                 // "What did you make your own?" (missions that ask)
         audio_url: s.audioUrl,          // music missions: their tune (.wav), if they sent one
+        combo_mission: m.combo,         // "combine 2+ past missions": what the project involves
+        project_kinds: s.projectKinds ?? [],
+        printables_url: s.printablesUrl,
+        itch_url: s.itchUrl,
+        bot_channel_url: s.botChannelUrl,
         guide_track: s.guideTrack,      // two-version missions: 'beginner', 'expert', or what they did instead
         slack_bot_mission: m.slackBot,
         bot_features: s.botFeatures,     // Slack bot missions: their 2 extra features, in their words

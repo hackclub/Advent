@@ -14,6 +14,7 @@ import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, fin
 import { LapseError, timelapseUrl, type TimelapseOption } from '../../../../lib/lapse';
 import { profileShared } from '../../../../lib/hca';
 import { guideSections, isLive } from '../../../../lib/missions';
+import { COMBO_KINDS, comboLabel } from '../../../../lib/combo';
 
 export const prerender = false;
 
@@ -72,8 +73,14 @@ const waiver = await findTimeWaiver(user.id, day);
 const skipTime = Boolean(waiver?.skipTime);
 // why you can't send it (closed, already sent...), or null if you can
 const blocked = canSubmit(user, mission, submission, waiver);
-// what this mission's form asks for (CAD missions are ticked at /admin)
+// what this mission's form asks for (CAD missions are ticked at /admin).
+// Combo missions: everything a combo project could need; the page's script
+// hides what the project types they tick don't (data-needs)
 const asks = formFor(mission);
+/** combo missions: which project types a field is for (data-needs), so the
+ *  script shows it only when one of them is ticked */
+const needs = (...kinds: string[]) => (asks.combo ? kinds.join(' ') : undefined);
+const CODE = ['software', 'web', 'game', 'slackBot', 'hardware'];
 // Slack bot missions: picking "No" for Nest shows a nudge, linking to the
 // guide's Nest part (a "## Hack Club Nest..." heading) when it has one
 const nestGuideHref = (() => {
@@ -134,9 +141,17 @@ if (!blocked) {
 // last submission.
 const was = (name: string, before: string | null | undefined) => String(posted?.get(name) ?? before ?? '');
 const prev = submission ?? draft;
+// combo missions: what they ticked their project involves
+const prevKinds = prev?.projectKinds ?? [];
 const fill = {
-  codeUrl: was('codeUrl', prev?.codeUrl),
-  demoUrl: was('demoUrl', prev?.demoUrl),
+  projectKinds: posted ? posted.getAll('projectKinds').map(String) : prevKinds,
+  // (combo missions with no repo: the code link was their Printables page)
+  codeUrl: was('codeUrl', asks.combo && prev?.printablesUrl == null && /printables\.com/.test(prev?.codeUrl ?? '') ? '' : prev?.codeUrl),
+  // (combo missions: the demo link is their site only when it has a web part)
+  demoUrl: was('demoUrl', asks.combo && !prevKinds.includes('web') ? '' : prev?.demoUrl),
+  printablesUrl: was('printablesUrl', prev?.printablesUrl ?? (asks.combo && /printables\.com/.test(prev?.codeUrl ?? '') ? prev?.codeUrl : '')),
+  itchUrl: was('itchUrl', prev?.itchUrl),
+  botChannelUrl: was('botChannelUrl', prev?.botChannelUrl),
   // one row per Onshape document (always at least one, empty to start)
   sourceUrls: ((posted ? posted.getAll('sourceUrl').map(String).filter((v) => v.trim()) : prev?.sourceUrls) ?? [])
     .slice(0, MAX_ONSHAPE_LINKS),
@@ -189,6 +204,8 @@ const lapseMode: 'timelapses' | 'projects' = !asks.lapseApi
   ? 'projects'
   : posted
     ? (posted.get('lapseMode') === 'projects' ? 'projects' : 'timelapses')
+    // combo missions: projects, unless they picked timelapses before
+    : asks.combo ? (prev?.lapseTimelapses?.length ? 'timelapses' : 'projects')
     : prev && prev.hackatimeProjects.length && !prev.lapseTimelapses?.length ? 'projects' : 'timelapses';
 
 // the picker: what you picked first, then most recently worked on
@@ -334,8 +351,12 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             <div class="submit-sent">
               <img src={submission.screenshotUrl} alt="Your screenshot">
               <ul>
-                <li><a href={submission.codeUrl} target="_blank" rel="noopener">{asks.repo ? 'Your code' : 'Your design'}</a></li>
+                {submission.projectKinds?.length ? <li>Involves: {comboLabel(submission.projectKinds)}</li> : null}
+                <li><a href={submission.codeUrl} target="_blank" rel="noopener">{asks.combo ? (submission.codeUrl === submission.printablesUrl ? 'Your design' : 'Your code') : asks.repo ? 'Your code' : 'Your design'}</a></li>
+                {submission.printablesUrl && submission.printablesUrl !== submission.codeUrl && <li><a href={submission.printablesUrl} target="_blank" rel="noopener">Your design</a></li>}
                 {submission.demoUrl && <li><a href={submission.demoUrl} target="_blank" rel="noopener">Try it</a></li>}
+                {submission.itchUrl && submission.itchUrl !== submission.demoUrl && <li><a href={submission.itchUrl} target="_blank" rel="noopener">Your game</a></li>}
+                {submission.botChannelUrl && submission.botChannelUrl !== submission.demoUrl && <li><a href={submission.botChannelUrl} target="_blank" rel="noopener">Your bot's channel</a></li>}
                 {submission.sourceUrls.map((url, i) => (
                   <li><a href={url} target="_blank" rel="noopener">{submission.sourceUrls.length > 1 ? `Onshape document ${i + 1}` : 'Your source files'}</a></li>
                 ))}
@@ -379,6 +400,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           <p class="submit-intro">
             {skipTime
               ? <Fragment>An organizer has let you submit this one without the time check, so picking {asks.lapse ? 'Lapse recordings' : 'Hackatime projects'} below is optional.</Fragment>
+              : asks.combo
+              ? <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes on Hackatime today, or (with a hardware part) on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a>.</Fragment>
               : asks.lapseApi
               ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {HACKATIME_MIN_MINUTES} minutes. Each timelapse can only go with one mission.</Fragment>
               : asks.lapse
@@ -395,58 +418,85 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           <form class="submit-form" method="post" data-day={day} data-address-url={addressUrl ?? undefined}>
             {error && <p class="submit-error" role="alert" data-check-error={errorFromChecks ? '' : undefined}>{error}</p>}
 
+            {/* combo missions: what the project involves; the fields below
+                follow it (setUpCombo) */}
+            {asks.combo && (
+              <fieldset class="submit-field" data-combo-kinds>
+                <legend>What does your project involve? <span class="req">*</span></legend>
+                <small class="submit-hint">Tick everything it has! The form below asks for what each one needs.</small>
+                <div class="combo-kinds">
+                  {COMBO_KINDS.map((k) => (
+                    <label class="combo-kind">
+                      <input type="checkbox" name="projectKinds" value={k.value} checked={fill.projectKinds.includes(k.value)}>
+                      <span><strong>{k.name}</strong> <span class="muted">{k.help}</span></span>
+                    </label>
+                  ))}
+                </div>
+                <p class="combo-empty" data-combo-empty>Tick at least one to see what to send.</p>
+              </fieldset>
+            )}
+
             {/* the links: CAD missions ask for a Printables link instead */}
-            {asks.playable && !asks.slackBot && (
-              <label class="submit-field">
+            {asks.playable && (!asks.slackBot || asks.combo) && (
+              <label class="submit-field" data-needs={needs('web')}>
                 <span>Playable URL (this must be a live, deployed link to the website) <span class="req">*</span></span>
                 <input name="demoUrl" type="url" required placeholder="https://you.github.io/project" value={fill.demoUrl}>
               </label>
             )}
+            {/* combo missions: a game's itch.io page */}
+            {asks.combo && asks.itch && (
+              <label class="submit-field" data-needs={needs('game')}>
+                <span>Your game on itch.io <span class="req">*</span></span>
+                <input name="itchUrl" type="url" required placeholder="https://you.itch.io/your-game" value={fill.itchUrl}>
+              </label>
+            )}
             {/* Slack bot missions: the demo is the public channel the bot lives in */}
             {asks.slackBot && (
-              <label class="submit-field">
+              <label class="submit-field" data-needs={needs('slackBot')}>
                 <span>Your Slack channel (public, with your bot set up in it) <span class="req">*</span></span>
                 <small class="submit-hint">In Slack, right-click your channel, then Copy → Copy link.</small>
-                <input name="demoUrl" type="url" required placeholder="https://hackclub.slack.com/archives/C0123456789" value={fill.demoUrl}>
+                <input name={asks.combo ? 'botChannelUrl' : 'demoUrl'} type="url" required placeholder="https://hackclub.slack.com/archives/C0123456789" value={asks.combo ? fill.botChannelUrl : fill.demoUrl}>
               </label>
             )}
             {asks.repo && (
-              <label class="submit-field">
+              <label class="submit-field" data-needs={needs(...CODE)}>
                 <span>Code URL (a GitHub repo, with a README) <span class="req">*</span></span>
+                {/* combo missions with a software part: no playable link, so the README has to say how to run it */}
+                {asks.combo && <small class="submit-hint" data-needs="software">With no live link, your README must have setup instructions: how to install it and run it, so reviewers can try it!</small>}
                 <input name="codeUrl" type="url" required placeholder="https://github.com/you/project" value={fill.codeUrl}>
               </label>
             )}
             {/* hardware missions: the pre-ship checks on that repo (src/lib/shipChecks.ts),
                 run as soon as the link is in. Sending the form runs them again */}
-            {asks.repo && (asks.lapse || asks.slackBot) && (
-              <section class="ship-checks" id="ship-checks" data-ship-checks data-slack-bot={asks.slackBot ? '' : undefined} aria-live="polite">
+            {asks.repo && (asks.lapse || asks.slackBot || asks.combo) && (
+              <section class="ship-checks" id="ship-checks" data-ship-checks data-slack-bot={asks.slackBot && !asks.combo ? '' : undefined} data-needs={needs('hardware', 'slackBot')} aria-live="polite">
                 <div class="ship-checks-head">
                   <h2>Pre-ship checks</h2>
-                  <button type="button" class="ship-checks-run" data-ship-checks-run>{asks.slackBot ? 'Check my bot' : 'Check my repo'}</button>
+                  <button type="button" class="ship-checks-run" data-ship-checks-run>{asks.slackBot && !asks.combo ? 'Check my bot' : 'Check my repo'}</button>
                 </div>
                 {/* Slack bot missions: their 2 extra features, which the checker
                     looks for in their code (it's part of the form, and goes to reviewers) */}
                 {asks.slackBot && (
-                  <label class="submit-field ship-checks-features">
+                  <label class="submit-field ship-checks-features" data-needs={needs('slackBot')}>
                     <span>Your bot's link <span class="req">*</span></span>
                     <small class="submit-hint">On <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>, open your app and copy the page's address. Bot runs on a user account (a selfbot)? Paste that account's Slack profile link instead.</small>
                     <input name="botLink" type="url" required placeholder="https://api.slack.com/apps/A0123456789" value={fill.botLink}>
                   </label>
                 )}
                 {asks.slackBot && (
-                  <label class="submit-field">
+                  <label class="submit-field" data-needs={needs('slackBot')}>
                     <span>Your bot's 2 (or more) extra features <span class="req">*</span></span>
                     <small class="submit-hint">What does your bot do beyond welcoming people? List em out!</small>
                     <textarea name="botFeatures" required minlength="40" maxlength="1500" rows="4" placeholder="1. /roll: a slash command that rolls a dice and posts the result.&#10;2. It DMs people who join with a list of my favourite channels.">{fill.botFeatures}</textarea>
                   </label>
                 )}
-                <p class="ship-checks-status" data-ship-checks-status>{asks.slackBot ? "Add your repo, your channel and your features, then press Check my bot." : "Paste your GitHub repo link above and we'll check it has everything."}</p>
+                <p class="ship-checks-status" data-ship-checks-status>{asks.slackBot && !asks.combo ? "Add your repo, your channel and your features, then press Check my bot." : "Paste your GitHub repo link above and we'll check it has everything."}</p>
                 <ul class="ship-checks-list" data-ship-checks-list></ul>
               </section>
             )}
             {/* Slack bot missions: Nest-hosted bots get a Nest sticker */}
             {asks.slackBot && (
-              <fieldset class="submit-field">
+              <fieldset class="submit-field" data-needs={needs('slackBot')}>
                 <legend>Is this hosted on Hack Club's Nest? <span class="req">*</span></legend>
                 <small class="submit-hint">You will get a free <a href="https://hackclub.app" target="_blank" rel="noopener">Nest</a> sticker if it is! It's a free Linux server from Hack Club.</small>
                 <div class="submit-choice">
@@ -466,12 +516,19 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                 <input name="codeUrl" type="url" required placeholder="https://www.printables.com/model/..." value={fill.codeUrl}>
               </label>
             )}
+            {/* combo missions: a CAD part's Printables page has its own box */}
+            {asks.combo && asks.printables && (
+              <label class="submit-field" data-needs={needs('cad')}>
+                <span>Printables URL (your models, uploaded to Printables) <span class="req">*</span></span>
+                <input name="printablesUrl" type="url" required placeholder="https://www.printables.com/model/..." value={fill.printablesUrl}>
+              </label>
+            )}
             {/* CAD missions: the source files. Onshape: its public share link;
                 other editors: the files themselves (they upload like the design
                 files below and are sent with them). Which one shows depends on
                 the yes / no (platform.css). */}
             {asks.source && (
-              <fieldset class="submit-field submit-source">
+              <fieldset class="submit-field submit-source" data-needs={needs('cad')}>
                 <legend>Did you use Onshape? <span class="req">*</span></legend>
                 <div class="submit-choice">
                   <label><input type="radio" name="usedOnshape" value="yes" required checked={fill.usedOnshape === 'yes'}> Yes</label>
@@ -501,7 +558,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             )}
 
             {asks.models && (
-              <div class="submit-field">
+              <div class="submit-field" data-needs={needs('cad')}>
                 <span>Design file(s) (.STEP only, up to {MAX_MODEL_FILES}, 50 MB each) <span class="req">*</span></span>
                 <file-pond
                   data-model-files
@@ -584,7 +641,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
               <legend class="picker-legend">
                 <span>
                   {asks.lapseApi
-                    ? <Fragment><span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Lapse Timelapse(s)</span><span data-mode-label="projects" hidden={lapseMode !== 'projects'}>Lapse Recording(s)</span></Fragment>
+                    ? <Fragment><span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Lapse Timelapse(s)</span><span data-mode-label="projects" hidden={lapseMode !== 'projects'}>{asks.combo ? 'Hackatime Project Name(s)' : 'Lapse Recording(s)'}</span></Fragment>
                     : asks.lapse ? 'Lapse Recording(s)' : 'Hackatime Project Name(s)'}
                   {' '}{skipTime ? <span class="muted">(optional)</span> : <span class="req">*</span>}
                 </span>
@@ -594,7 +651,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                 {asks.lapseApi && (
                   <Fragment>
                     <input type="hidden" name="lapseMode" value={lapseMode} data-lapse-mode>
-                    <button type="button" class="picker-refresh" data-lapse-mode-toggle>
+                    <button type="button" class="picker-refresh" data-lapse-mode-toggle data-needs={needs('hardware')}>
                       <span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Choose by project</span>
                       <span data-mode-label="projects" hidden={lapseMode !== 'projects'}>Choose by timelapse</span>
                     </button>
@@ -685,7 +742,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
 
             {/* your GitHub username: remembered for next time (not asked on CAD missions) */}
             {asks.github && (
-              <label class="submit-field">
+              <label class="submit-field" data-needs={needs(...CODE)}>
                 <span>GitHub Username <span class="req">*</span></span>
                 <input name="githubUsername" type="text" required autocomplete="username" placeholder="your-github-name" value={fill.githubUsername}>
               </label>
@@ -1050,6 +1107,64 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     });
   }
 
+  // Combo missions: the fields follow the project types ticked at the top.
+  // A field's data-needs names the types it's for; the rest are hidden and
+  // their inputs turned off, so the browser doesn't ask for them (FilePond's
+  // file inputs only lose "required", since turning them off upsets it). The
+  // server asks only for what the ticked types need, whatever's sent.
+  function setUpCombo(form: HTMLFormElement) {
+    const box = form.querySelector<HTMLElement>('[data-combo-kinds]');
+    if (!box) return;
+    const ticks = [...box.querySelectorAll<HTMLInputElement>('[name="projectKinds"]')];
+    const empty = box.querySelector<HTMLElement>('[data-combo-empty]')!;
+    const parts = [...form.querySelectorAll<HTMLElement>('[data-needs]')];
+    const checks = form.querySelector<HTMLElement>('[data-ship-checks]');
+    const update = () => {
+      const kinds = new Set(ticks.filter((t) => t.checked).map((t) => t.value));
+      empty.hidden = kinds.size > 0;
+      for (const part of parts) {
+        const on = part.dataset.needs!.split(' ').some((k) => kinds.has(k));
+        part.hidden = !on;
+        // only what this turned off is turned back on
+        const inputs = part.matches('input, textarea, select, button')
+          ? [part as HTMLInputElement]
+          : [...part.querySelectorAll<HTMLInputElement>('input, textarea, select')];
+        for (const el of inputs) {
+          if (el.closest('file-pond')) {
+            if (!on && el.required) { el.required = false; el.dataset.comboRequired = ''; }
+            if (on && 'comboRequired' in el.dataset) { el.required = true; delete el.dataset.comboRequired; }
+          } else if (!on && !el.disabled) {
+            el.disabled = true;
+            el.dataset.comboOff = '';
+          } else if (on && 'comboOff' in el.dataset) {
+            el.disabled = false;
+            delete el.dataset.comboOff;
+          }
+        }
+      }
+      // the pre-ship checks: a Slack bot part's checks (its channel and
+      // features), or a hardware part's (the PCB files in the repo)
+      if (checks) {
+        const bot = kinds.has('slackBot');
+        checks.toggleAttribute('data-slack-bot', bot);
+        const run = checks.querySelector<HTMLButtonElement>('[data-ship-checks-run]');
+        if (run) run.textContent = bot ? 'Check my bot' : 'Check my repo';
+        const status = checks.querySelector<HTMLElement>('[data-ship-checks-status]');
+        if (status && !checks.querySelector('[data-ship-checks-list] li')) {
+          status.textContent = bot ? 'Add your repo, your channel and your features, then press Check my bot.' : "Paste your GitHub repo link above and we'll check it has everything.";
+        }
+      }
+      // no hardware part: Hackatime projects only (no Lapse timelapses)
+      const mode = form.querySelector<HTMLInputElement>('[data-lapse-mode]');
+      if (mode && !kinds.has('hardware') && mode.value !== 'projects') {
+        mode.value = 'projects';
+        mode.dispatchEvent(new Event('change'));
+      }
+    };
+    ticks.forEach((t) => t.addEventListener('change', update));
+    update();
+  }
+
   // Music missions: the tune (.wav, optional). Like the screenshot, it's
   // uploaded as soon as it's picked, and its address goes in the hidden field.
   function setUpAudio(form: HTMLFormElement) {
@@ -1122,6 +1237,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     if (form) setUpPickerRefresh(form);
     if (form) setUpLapseMode(form);
     if (form) setUpAudio(form);
+    if (form) setUpCombo(form);
     const file = form?.querySelector<HTMLInputElement>('[data-screenshot]');
     const drop = form?.querySelector<HTMLElement>('.submit-drop');
     const preview = drop?.querySelector('img');
@@ -1176,8 +1292,10 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
       } as const;
       // Slack bot missions: the channel and the features go along too, and a
       // feature check that's still running is asked about again
-      const slackBot = checks.hasAttribute('data-slack-bot');
-      const channelInput = form?.querySelector<HTMLInputElement>('input[name="demoUrl"]');
+      // (combo missions: which part is set when the ticks change, setUpCombo)
+      let slackBot = checks.hasAttribute('data-slack-bot');
+      const combo = Boolean(form?.querySelector('[data-combo-kinds]'));
+      const channelInput = form?.querySelector<HTMLInputElement>(combo ? 'input[name="botChannelUrl"]' : 'input[name="demoUrl"]');
       const featuresInput = form?.querySelector<HTMLTextAreaElement>('textarea[name="botFeatures"]');
       const botLinkInput = form?.querySelector<HTMLInputElement>('input[name="botLink"]');
       let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1197,6 +1315,9 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
       let asked = '';
       const check = async (poll = false) => {
         clearTimeout(pollTimer);
+        // combo missions: no checks while no hardware or Slack bot part is ticked
+        if (checks.hidden) return;
+        slackBot = checks.hasAttribute('data-slack-bot');
         if (!poll) polls = 0;
         const repo = repoInput.value.trim();
         if (!/^https?:\/\/[^/\s]+\.[^/\s]+\/[^/\s]/.test(repo)) {
@@ -1205,8 +1326,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           return;
         }
         const request = slackBot
-          ? { repo, day: Number(form!.dataset.day), channel: channelInput?.value.trim() ?? '', features: featuresInput?.value.trim() ?? '', botLink: botLinkInput?.value.trim() ?? '', poll }
-          : { repo, day: Number(form!.dataset.day) };
+          ? { repo, day: Number(form!.dataset.day), channel: channelInput?.value.trim() ?? '', features: featuresInput?.value.trim() ?? '', botLink: botLinkInput?.value.trim() ?? '', poll, kind: combo ? 'slackBot' : undefined }
+          : { repo, day: Number(form!.dataset.day), kind: combo ? 'hardware' : undefined };
         const key = JSON.stringify({ ...request, poll: undefined });
         asked = key;
         run.disabled = true;

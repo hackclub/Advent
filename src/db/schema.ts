@@ -130,6 +130,10 @@ export const missions = pgTable('missions', {
   /** the submit form has an optional "Your tune" box for a .wav file, for
    *  music missions (served at /uploads/<id>.wav, like screenshots) */
   askAudio: boolean('ask_audio').notNull().default(false),
+  /** a "combine 2 or more past missions" mission: people pick what their
+   *  project involves (web dev, game dev, Slack bot, CAD, hardware), and the
+   *  submit form asks for what each of those needs (src/lib/combo.ts) */
+  combo: boolean('combo').notNull().default(false),
   /** a Slack bot mission: the playable link is the public Slack channel the
    *  bot lives in, and the pre-ship checks look at that channel and ask
    *  opencode whether the bot does 2 things beyond its welcome message
@@ -204,6 +208,17 @@ export const submissions = pgTable(
     /** music missions (missions.askAudio): the .wav of their tune, if they
      *  sent one (optional): its address, /uploads/<id>.wav on this site */
     audioUrl: text('audio_url'),
+    /** combo missions (missions.combo): what the project involves, from
+     *  COMBO_KINDS in src/lib/combo.ts ('web', 'game', 'slackBot', 'cad', 'hardware') */
+    projectKinds: text('project_kinds').array(),
+    /** combo missions with a CAD part and a repo: the design's Printables
+     *  page (codeUrl is the repo then; with no repo, codeUrl is this page) */
+    printablesUrl: text('printables_url'),
+    /** combo missions with a game dev part: its itch.io page, and with a
+     *  Slack bot part: the public channel the bot is in. demoUrl is the first
+     *  of their site, this itch.io page and this channel they have */
+    itchUrl: text('itch_url'),
+    botChannelUrl: text('bot_channel_url'),
     /** missions with two versions of the guide: which one they followed,
      *  'beginner' or 'expert', or (picking Other) what they did instead,
      *  in their words */
@@ -275,6 +290,11 @@ export interface SubmissionDraftFields {
   twist: string | null;
   /** music missions: their tune's .wav, if they sent one */
   audioUrl?: string | null;
+  /** combo missions: what the project involves, and their Printables page */
+  projectKinds?: string[] | null;
+  printablesUrl?: string | null;
+  itchUrl?: string | null;
+  botChannelUrl?: string | null;
   guideTrack?: string | null;
   botFeatures: string | null;
   botLink: string | null;

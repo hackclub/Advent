@@ -123,10 +123,11 @@ const waivers = await db
           <fieldset class="kinds">
             <legend>What people send</legend>
             {[
-              { value: '', name: 'Software', help: 'A GitHub repo and a playable link', on: !mission.cad && !mission.hardware && !mission.slackBot },
+              { value: '', name: 'Software', help: 'A GitHub repo and a playable link', on: !mission.cad && !mission.hardware && !mission.slackBot && !mission.combo },
               { value: 'cad', name: 'CAD', help: 'A Printables link instead of a repo and playable link', on: mission.cad },
               { value: 'hardware', name: 'Hardware', help: 'A GitHub repo and screenshot, no playable link; time from Lapse only', on: mission.hardware },
               { value: 'slackBot', name: 'Slack bot', help: 'Their public Slack channel is the playable link; opencode checks the bot does 2 things beyond its welcome', on: mission.slackBot },
+              { value: 'combo', name: 'Combo', help: 'They pick 2+ past missions they combined, and the form asks for what those missions would (repo, playable link, Printables, CAD files...)', on: mission.combo },
             ].map((k) => (
               <label class="kind">
                 <input type="radio" name="kind" value={k.value} checked={k.on}>

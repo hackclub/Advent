@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (Number(request.headers.get('content-length') ?? 0) > 6000) {
     return Response.json({ error: 'That description is too long.' }, { status: 400 });
   }
-  const body = (await request.json().catch(() => null)) as { repo?: string; day?: number; channel?: string; features?: string; botLink?: string; poll?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { repo?: string; day?: number; channel?: string; features?: string; botLink?: string; poll?: boolean; kind?: string } | null;
   const recent = (asked.get(user.id) ?? []).filter((at) => now - at < PER);
   // a poll (the page waiting on a pending check) has a bigger allowance
   if (recent.length >= (body?.poll ? POLL_LIMIT : LIMIT)) {
@@ -50,8 +50,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   // request that doesn't name a hardware or Slack bot mission gets an error,
   // not the PCB checks (a Slack bot got asked for gerbers that way)
   if (!mission) return Response.json({ error: "We couldn't tell which mission this is. Reload the page and check again." }, { status: 400 });
-  if (mission.hardware) return Response.json({ checks: await hardwareChecks(repo) });
-  if (!mission.slackBot) return Response.json({ error: "This mission doesn't have pre-ship checks." }, { status: 400 });
+  // combo missions: the page says which (a Slack bot part, or a hardware one)
+  const bot = mission.slackBot || (mission.combo && body?.kind === 'slackBot');
+  if (mission.hardware || (mission.combo && !bot)) return Response.json({ checks: await hardwareChecks(repo) });
+  if (!bot) return Response.json({ error: "This mission doesn't have pre-ship checks." }, { status: 400 });
 
   // Slack bot missions
   if (!user.slackId) return Response.json({ error: 'Your account has no Slack ID linked.' }, { status: 400 });

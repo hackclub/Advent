@@ -22,6 +22,7 @@ import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { airtableSubmissions, clubMembers, clubs, db, missions, modelFiles, submissions, users, type Mission } from '../db';
 import { ariUrl } from './ari';
+import { comboLabel } from './combo';
 import { hackatimeUserId } from './hackatime';
 import { addressShared, fetchIdentity, type HcaIdentity } from './hca';
 import { getSetting, setSetting } from './settings';
@@ -189,7 +190,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // ---- the tables' fields ----
 
 type FieldSpec = { name: string; type: string; description?: string; options?: Record<string, unknown> };
-type MissionKind = Pick<Mission, 'day' | 'title' | 'cad' | 'game' | 'hardware' | 'slackBot' | 'askTwist' | 'askAudio' | 'expertGuide'>;
+type MissionKind = Pick<Mission, 'day' | 'title' | 'cad' | 'game' | 'hardware' | 'slackBot' | 'askTwist' | 'askAudio' | 'expertGuide' | 'combo'>;
 
 const text = (name: string, description?: string): FieldSpec => ({ name, type: 'singleLineText', description });
 const long = (name: string, description?: string): FieldSpec => ({ name, type: 'multilineText', description });
@@ -233,12 +234,15 @@ function tableFields(m: MissionKind): FieldSpec[] {
     link('Playable URL', m.cad ? 'The design (Printables/Onshape)' : m.hardware ? 'The repo (hardware has no demo)' : m.slackBot ? "The bot's Slack channel" : undefined),
     long('Description'),
     ...(m.askTwist ? [long('What They Made Their Own')] : []),
-    ...(m.askAudio ? [link('Tune (.wav)', 'Their tune, if they sent one')] : []),
+    ...(m.askAudio || m.combo ? [link('Tune (.wav)', 'Their tune, if they sent one')] : []),
+    ...(m.combo
+      ? [text('Project Types', 'What the project involves'), link('Printables URL', 'Their design (CAD part)'), link('itch.io URL', 'Their game (game dev part)'), link('Slack Channel', "Their bot's channel (Slack bot part)")]
+      : []),
     ...(m.expertGuide ? [text('Guide Track', 'Beginner, expert, or what they did instead')] : []),
-    ...(m.slackBot
+    ...(m.slackBot || m.combo
       ? [link('Bot Link'), long('Bot Features'), check('On Nest'), long('Feature Check', 'What the automatic checker said at submit time')]
       : []),
-    ...(m.cad ? [long('Onshape Links'), long('CAD Files')] : []),
+    ...(m.cad || m.combo ? [long('Onshape Links'), long('CAD Files')] : []),
     number('Hours Tracked', m.hardware ? 'Lapse time in the 24 hours, at submit time' : 'Hackatime time in the 24 hours, at submit time'),
     long('Hackatime Project Name(s) and Date Range(s)'),
     text('Submitter Hackatime ID'),
@@ -246,7 +250,7 @@ function tableFields(m: MissionKind): FieldSpec[] {
     reviewer(number('Override Hours Spent', 'the approved hours')),
     reviewer(long('Specific Technical Features')),
     reviewer(long('Deflation Justification', 'when hours were cut from what was tracked')),
-    ...(m.hardware ? [reviewer(long('Lapse Link(s)', 'comma-separated'))] : []),
+    ...(m.hardware || m.combo ? [reviewer(long('Lapse Link(s)', 'comma-separated'))] : []),
     reviewer(long('Alternate Tracking Method', "when hours didn't come from Hackatime/Lapse (a time waiver)")),
     reviewer(long('Additional Justification')),
     text('First Name'),
@@ -483,6 +487,10 @@ export async function submissionRows(): Promise<Map<string, SubmissionRow>> {
         Description: s.description,
         'What They Made Their Own': s.twist,
         'Tune (.wav)': s.audioUrl,
+        'Project Types': s.projectKinds?.length ? comboLabel(s.projectKinds) : null,
+        'Printables URL': s.printablesUrl,
+        'itch.io URL': s.itchUrl,
+        'Slack Channel': s.botChannelUrl,
         'Guide Track': s.guideTrack,
         'Bot Link': s.botLink,
         'Bot Features': s.botFeatures,

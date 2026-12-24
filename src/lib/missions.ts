@@ -124,6 +124,9 @@ export function missionFromForm(form: FormData) {
     // a Slack bot mission: the playable link is their public Slack channel,
     // and the pre-ship checks look at it and at the bot's extra features
     slackBot: kind === 'slackBot',
+    // a combo mission ("combine 2 or more past missions"): people pick the
+    // missions they combined, and the form asks for what those would
+    combo: kind === 'combo',
     // asks "What did you make your own?" (required)
     askTwist: ticked('askTwist'),
     // music missions: an optional "Your tune" box for a .wav

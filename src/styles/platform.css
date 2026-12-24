@@ -2269,9 +2269,10 @@ body.platform-prizes .events { visibility: hidden; }
   }
   body.platform:not(.platform-mission) .snow-cap { display: none; }
   /* the snowman's bubble: above the card, its tail pointing down at him */
-  body.platform:not(.platform-mission) .snowman-bubble { left: 4px; bottom: calc(100% + 12px); max-width: min(280px, 90vw); padding: 7px 12px 8px; border-width: 2px; border-radius: 12px; transform-origin: 30px 100%; }
+  body.platform:not(.platform-mission) .snowman-bubble { left: 4px; bottom: calc(100% + 12px); max-width: min(280px, 90vw); min-width: 72px; padding: 7px 12px 8px; border-width: 2px; border-radius: 12px; transform-origin: 30px 100%; }
   body.platform:not(.platform-mission) .snowman-bubble p { font-size: 14px; }
-  body.platform:not(.platform-mission) .snowman-bubble::after { left: 24px; bottom: -7px; width: 11px; height: 11px; border-width: 0 2px 2px 0; }
+  body.platform:not(.platform-mission) .snowman-bubble::before { left: 22px; border-width: 8px 8px 0; }
+  body.platform:not(.platform-mission) .snowman-bubble::after { left: calc(22px + 2px * 1.414); border-width: calc(8px - 2px * 1.414) calc(8px - 2px * 1.414) 0; }
   body.platform:not(.platform-mission) .snowman { position: static; width: 50px; }
   body.platform:not(.platform-mission) .progress-count { font-size: 32px; }
   body.platform:not(.platform-mission) .progress-label { margin: 0; font-size: 19px; }
@@ -2444,6 +2445,15 @@ body.platform-prizes .events { visibility: hidden; }
 .submit-choice { display: flex; gap: calc(24 * var(--u)); }
 .submit-choice label { display: flex; align-items: center; gap: calc(8 * var(--u)); cursor: pointer; }
 .submit-choice input { width: calc(18 * var(--u)); height: calc(18 * var(--u)); accent-color: #c83f34; margin: 0; }
+/* combo missions: what the project involves (ticks), and the fields that
+   follow them (the ones for unticked types are hidden) */
+.combo-kinds { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.combo-kind { display: flex; align-items: baseline; gap: calc(10 * var(--u)); cursor: pointer; }
+.combo-kind input { width: calc(18 * var(--u)); height: calc(18 * var(--u)); accent-color: #c83f34; margin: 0; flex: none; transform: translateY(calc(3 * var(--u))); }
+.combo-kind .muted { color: #9c7656; font-weight: 500; }
+.combo-empty { margin: calc(4 * var(--u)) 0 0; color: #9c7656; font-weight: 700; }
+.combo-empty[hidden],
+.submit-form [data-needs][hidden] { display: none !important; }
 /* Slack bot missions: "No" for Nest shows a nudge towards it */
 .nest-nudge {
   display: none;
@@ -3207,6 +3217,10 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   box-sizing: border-box;
   width: max-content;
   max-width: calc(230 * var(--u));             /* about the card's width */
+  /* short lines ("Boop!"): wide enough that the tail sits on the straight
+     part of the bottom edge, not on the rounded corner */
+  min-width: calc(88 * var(--u));
+  text-align: center;
   padding: calc(7 * var(--u)) calc(11 * var(--u)) calc(8 * var(--u));
   background: repeating-linear-gradient(45deg, #e8dcde 0 8px, #e1d3d5 8px 16px);
   border: calc(2.5 * var(--u)) solid #c83f34;
@@ -3227,23 +3241,34 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
   font-family: 'Tarif', Georgia, serif;
   font-size: calc(14 * var(--u));
   font-style: italic;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.25;
   color: #c83f34;
 }
-/* the tail: a square turned 45deg, half of it sticking out of the bottom
-   edge, pointing down at his head (44 across from the card's left) */
+/* the tail, pointing down at his head (44 across from the card's left): a
+   red triangle, and a smaller one in the bubble's colour over it, both
+   starting at the bubble's bottom border, so the tail's sides run straight
+   out of the outline (2.5 = the border, 9 = half the tail's width; the
+   inner one is 2.5 x 1.41 narrower on each side, so its sides are 2.5 thick) */
+.snowman-bubble::before,
 .snowman-bubble::after {
   content: "";
   position: absolute;
-  left: calc(38 * var(--u));
-  bottom: calc(-7 * var(--u));
-  width: calc(11 * var(--u));
-  height: calc(11 * var(--u));
-  background: #e5d8da;
-  border: solid #c83f34;
-  border-width: 0 calc(2.5 * var(--u)) calc(2.5 * var(--u)) 0;
-  rotate: 45deg;
+  top: 100%;                  /* the inside edge of the bottom border */
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-bottom: 0;
+}
+.snowman-bubble::before {
+  left: calc((44 - 9) * var(--u));
+  border-width: calc(9 * var(--u)) calc(9 * var(--u)) 0;
+  border-color: #c83f34 transparent transparent;
+}
+.snowman-bubble::after {
+  left: calc((44 - 9 + 2.5 * 1.414) * var(--u));
+  border-width: calc((9 - 2.5 * 1.414) * var(--u)) calc((9 - 2.5 * 1.414) * var(--u)) 0;
+  border-color: #e5d8da transparent transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   .snowman-bubble, .snowman-bubble.show { scale: 1; transition: opacity 0.4s ease; }

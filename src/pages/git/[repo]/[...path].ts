@@ -2,7 +2,7 @@
 // Ari to clone (see src/lib/gitrepo.ts). Public like any repo link, but only
 // someone who has a submission's ID can find it.
 import type { APIRoute } from 'astro';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, or } from 'drizzle-orm';
 import { db, missions, modelFiles, submissions } from '../../../db';
 import { buildCadRepo, serveRepoFile, type GitRepo } from '../../../lib/gitrepo';
 import { getObject } from '../../../lib/storage';
@@ -40,7 +40,7 @@ export const GET: APIRoute = async ({ params }) => {
     .select({ s: submissions, title: missions.title })
     .from(submissions)
     .innerJoin(missions, eq(missions.day, submissions.day))
-    .where(and(eq(submissions.id, id), eq(missions.cad, true)))
+    .where(and(eq(submissions.id, id), or(eq(missions.cad, true), eq(missions.combo, true))))
     .limit(1);
   if (!row) return notFound();
   const { s, title } = row;

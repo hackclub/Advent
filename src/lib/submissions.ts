@@ -14,6 +14,7 @@ import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelF
 import { acceptingSubmissions, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE } from './schedule';
 import { isLive } from './missions';
 import { deleteObject, isOurAudio, isOurScreenshot } from './storage';
+import { comboKind, isComboKind } from './combo';
 import type { FeatureCheckResult, SubmissionDraftFields } from '../db/schema';
 
 /** Days complete: the missions you've shipped (in review, changes asked
@@ -275,6 +276,10 @@ export async function undoSubmission(user: User, mission: Mission, existing: Sub
       guideFeedback: s.guideFeedback,
       twist: s.twist,
       audioUrl: s.audioUrl,
+      projectKinds: s.projectKinds,
+      printablesUrl: s.printablesUrl,
+      itchUrl: s.itchUrl,
+      botChannelUrl: s.botChannelUrl,
       guideTrack: s.guideTrack,
       botFeatures: s.botFeatures,
       botLink: s.botLink,
@@ -367,8 +372,41 @@ export type SubmitResult = { ok: true } | { ok: false; error: string; fromChecks
  *  screenshot, no playable link, and their time has to be Lapse recordings:
  *  with LAPSE_PROGRAM_KEY set, they pick their timelapses straight from
  *  Lapse (lapseApi), otherwise Hackatime projects in the "Lapse" language. */
-export function formFor(mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'askTwist' | 'askAudio' | 'slackBot' | 'expertGuide'>) {
+export function formFor(
+  mission: Pick<Mission, 'cad' | 'game' | 'hardware' | 'askTwist' | 'askAudio' | 'slackBot' | 'expertGuide' | 'combo'>,
+  /** combo missions: what they ticked their project involves (src/lib/combo.ts).
+   *  null: every part (the submit page shows them all, and its script hides
+   *  the parts they didn't tick) */
+  kinds: readonly string[] | null = null,
+) {
+  if (mission.combo) {
+    // a combo project asks for what each kind of mission it involves would
+    // (src/lib/combo.ts). Its time can be Hackatime projects or Lapse
+    // timelapses (a hardware part), with no Lapse-only rule, since the other
+    // parts are tracked on Hackatime
+    const k = comboKind(kinds ?? ['software', 'web', 'game', 'slackBot', 'cad', 'hardware']);
+    return {
+      combo: true,
+      playable: k.web,               // web dev: a live, deployed site
+      itch: k.game,                  // game dev: the itch.io page (its own box)
+      lapse: false,
+      lapseApi: k.hardware && lapseApiEnabled(),
+      repo: k.repo,                  // anything but CAD alone: their git repo
+      hardware: k.hardware,          // ...checked like a hardware mission's
+      github: k.repo,
+      printables: k.cad,             // CAD: the Printables page (its own box), files and source
+      models: k.cad,
+      source: k.cad,
+      twist: mission.askTwist,
+      audio: mission.askAudio,
+      track: mission.expertGuide.trim() !== '',
+      slackBot: k.slackBot,          // Slack bot: its channel (its own box), app link, features, Nest
+    } as const;
+  }
   return {
+    combo: false,
+    hardware: !mission.cad && mission.hardware,  // the hardware pre-ship checks on the repo
+    printables: false,
     playable: !mission.cad && !mission.hardware, // a live, deployed link
     itch: !mission.cad && !mission.hardware && mission.game, // ...and on game dev missions, the game's itch.io page
     lapse: !mission.cad && mission.hardware,     // the time: Lapse recordings only
@@ -398,10 +436,22 @@ export async function submitMission(
   const blocked = canSubmit(user, mission, existing, waiver);
   if (blocked) return { ok: false, error: blocked };
   if (!addressShared(user)) return { ok: false, error: 'Share your address with Hack Club Auth first.' };
-  const asks = formFor(mission);
+  // combo missions: what the project involves decides what's asked
+  const kinds = mission.combo ? [...new Set(form.getAll('projectKinds').map(String).filter(isComboKind))] : null;
+  if (kinds && !kinds.length) return { ok: false, error: 'Tick what your project involves (web dev, game dev, CAD...).' };
+  const asks = formFor(mission, kinds);
 
-  let codeUrl = httpUrl(form.get('codeUrl'));
+  // combo missions: the Printables page has its own box; with no repo
+  // (CAD missions only), it's the code link, as on CAD missions
+  const printablesUrl = asks.printables ? httpUrl(form.get('printablesUrl')) : null;
+  let codeUrl = asks.combo && !asks.repo ? printablesUrl : httpUrl(form.get('codeUrl'));
+  // combo missions: the game's itch.io page and the bot's channel have their
+  // own boxes (on game dev and Slack bot missions, they're the playable link)
+  const itchUrl = asks.combo && asks.itch ? httpUrl(form.get('itchUrl')) : null;
+  const botChannelUrl = asks.combo && asks.slackBot ? httpUrl(form.get('botChannelUrl')) : null;
   const demoUrl = httpUrl(form.get('demoUrl'));
+  // Slack bot: the channel (combo missions: its own box)
+  const channelUrl = asks.combo ? botChannelUrl : demoUrl;
   const usedOnshape = String(form.get('usedOnshape') ?? '');   // "yes" / "no"
   // one link per Onshape document (a design can span several); blank rows are skipped
   const sourceLinks = usedOnshape === 'yes'
@@ -429,15 +479,17 @@ export async function submitMission(
 
   // the links
   if (asks.playable && !demoUrl) {
-    return { ok: false, error: asks.slackBot ? 'Add the link to the public Slack channel your bot is in.' : 'Add the playable link: a live, deployed link to your project.' };
+    return { ok: false, error: asks.slackBot && !asks.combo ? 'Add the link to the public Slack channel your bot is in.' : 'Add the playable link: a live, deployed link to your project.' };
   }
+  if (asks.combo && asks.slackBot && !botChannelUrl) return { ok: false, error: 'Add the link to the public Slack channel your bot is in.' };
   if (asks.slackBot) {
     if (botFeatures.length < MIN_FEATURES) return { ok: false, error: 'List what your bot does beyond welcoming people: at least 2 things.' };
     if (botFeatures.length > MAX_FEATURES) return { ok: false, error: `Keep the description of your features under ${MAX_FEATURES} characters.` };
     if (onNest !== 'yes' && onNest !== 'no') return { ok: false, error: "Tell us if your bot is hosted on Hack Club's Nest." };
   }
   // game dev missions: the game's page on itch.io (itch.io/... or you.itch.io/...)
-  if (asks.itch && !/(^|\.)itch\.io$/.test(new URL(demoUrl!).hostname)) {
+  const itchLink = asks.combo ? itchUrl : demoUrl;
+  if (asks.itch && !(itchLink && /(^|\.)itch\.io$/.test(new URL(itchLink).hostname))) {
     return { ok: false, error: 'Add the link to your game on itch.io (you.itch.io/your-game).' };
   }
   let featureCheck: FeatureCheckResult | null = null;
@@ -454,7 +506,7 @@ export async function submitMission(
       // skipped (the feature check is usually already done and kept)
       const result = await slackBotChecks({
         repo,
-        channel: demoUrl ?? '',
+        channel: channelUrl ?? '',
         features: botFeatures,
         botLink,
         slackId: user.slackId!,
@@ -471,10 +523,14 @@ export async function submitMission(
         };
       }
       featureCheck = result.features;
-    } else if (mission.hardware) {
+    }
+    if (asks.hardware) {
       // the pre-ship checks the page shows, again, so a failure can't be skipped
       const failed = blocking(await hardwareChecks(repo));
       if (failed) return { ok: false, fromChecks: true, error: `${failed.label}: ${failed.detail}` };
+    }
+    if (asks.slackBot || asks.hardware) {
+      // checked above
     } else if (repo.github) {
       if (!(await hasReadme(repo.github.owner, repo.github.repo))) return { ok: false, error: 'Your GitHub repo needs a README.' };
     } else {
@@ -485,6 +541,11 @@ export async function submitMission(
     if (!codeUrl || !/(^|\.)printables\.com$/.test(new URL(codeUrl).hostname)) {
       return { ok: false, error: 'Add the link to your design on Printables (printables.com/model/...).' };
     }
+  }
+
+  // combo missions with a CAD part and a repo: the Printables page too
+  if (asks.printables && asks.repo && !(printablesUrl && /(^|\.)printables\.com$/.test(new URL(printablesUrl).hostname))) {
+    return { ok: false, error: 'Add the link to your design on Printables (printables.com/model/...).' };
   }
 
   // CAD missions: the source files (Onshape: its public share link)
@@ -619,7 +680,8 @@ export async function submitMission(
 
   const fields = {
     codeUrl,
-    demoUrl: asks.playable ? demoUrl : null,
+    // combo missions: the first of their site, itch.io page and bot channel
+    demoUrl: asks.combo ? (asks.playable ? demoUrl : null) ?? itchUrl ?? botChannelUrl : asks.playable ? demoUrl : null,
     sourceUrls: asks.source ? sourceUrls : [],
     screenshotUrl,
     description,
@@ -631,6 +693,10 @@ export async function submitMission(
     guideFeedback,
     twist: asks.twist ? twist : null,
     audioUrl: audioUrl || null,
+    projectKinds: kinds,
+    printablesUrl: asks.printables ? printablesUrl : null,
+    itchUrl,
+    botChannelUrl,
     guideTrack: asks.track ? guideTrack : null,
     botFeatures: asks.slackBot ? botFeatures : null,
     botLink: asks.slackBot ? botLink : null,
