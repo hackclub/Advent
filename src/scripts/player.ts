@@ -5,6 +5,8 @@
 // play in a random order, shuffled afresh each time the platform loads.
 //
 // The music doesn't start by itself: it waits for you to press play.
+// After a refresh the song you were on is still there, and play carries on
+// from where it was (or starts a random song, if it's left the playlist).
 // It uses youtube-nocookie.com. The player element is kept across page
 // changes (transition:persist), so this runs once and the music carries on.
 
@@ -26,6 +28,19 @@ const PAUSED_KEY = 'advent-music-paused';
 const VOLUME_KEY = 'advent-music-volume';
 const MUTED_KEY = 'advent-music-muted';
 const DEFAULT_VOLUME = 70;
+// the song you're on and how far through it, for after a refresh
+// (sessionStorage: each tab remembers its own)
+const SONG_KEY = 'advent-music-song';
+type Song = { id: string; time: number; duration: number; title: string; artist: string };
+
+function savedSong(): Song | null {
+  try {
+    const song = JSON.parse(sessionStorage.getItem(SONG_KEY) ?? 'null');
+    return song && typeof song.id === 'string' && Number.isFinite(song.time) && Number.isFinite(song.duration) ? song : null;
+  } catch {
+    return null;
+  }
+}
 
 const root = document.querySelector<HTMLElement>('.player[data-playlist]');
 const playlist = root?.dataset.playlist;
@@ -59,6 +74,9 @@ if (root && playlist && !root.dataset.ready) {
   let at = 0;
   // set while we've asked YouTube for a song and it hasn't started playing it
   let asked = false;
+  // the song from before a refresh, until it's playing again where it was
+  let resume = savedSong();
+  let sought = false; // whether we've jumped to that place yet
   function shuffled(): number[] {
     const songs = player?.getPlaylist()?.length ?? 0;
     if (order.length !== songs) {
@@ -68,6 +86,16 @@ if (root && playlist && !root.dataset.ready) {
         [order[i], order[j]] = [order[j], order[i]];
       }
       at = 0;
+      // carrying on after a refresh: that song goes first. If it isn't in
+      // the playlist any more, forget it: the first song is a random one
+      if (resume) {
+        const song = player!.getPlaylist().indexOf(resume.id);
+        if (song === -1) resume = null;
+        else {
+          order.splice(order.indexOf(song), 1);
+          order.unshift(song);
+        }
+      }
     }
     return order;
   }
@@ -77,10 +105,43 @@ if (root && playlist && !root.dataset.ready) {
     if (started) return yt.playVideo();
     started = true;
     const songs = shuffled();
-    if (!songs.length) return yt.playVideo();
+    if (!songs.length) {
+      resume = null;
+      return yt.playVideo();
+    }
     asked = true;
+    // silent until it's back where it was, so you don't hear the song's start
+    if (resume) yt.mute();
     yt.playVideoAt(songs[at]);
   }
+
+  // stop carrying on from before the refresh (it's done, or you picked
+  // something else), and bring the sound back
+  function endResume() {
+    if (!resume) return;
+    resume = null;
+    applyVolume();
+  }
+
+  // remember the song and the place in it
+  function save() {
+    if (!player || !started || asked || resume) return;
+    const data = player.getVideoData();
+    if (!data?.video_id) return;
+    const song: Song = {
+      id: data.video_id,
+      time: player.getCurrentTime(),
+      duration: player.getDuration(),
+      title: track.textContent ?? '',
+      artist: artist.textContent ?? '',
+    };
+    try {
+      sessionStorage.setItem(SONG_KEY, JSON.stringify(song));
+    } catch {
+      // can't be remembered: a refresh starts afresh
+    }
+  }
+  addEventListener('pagehide', save);
 
   let volume = Number(localStorage.getItem(VOLUME_KEY) ?? DEFAULT_VOLUME);
   if (!Number.isFinite(volume)) volume = DEFAULT_VOLUME;
@@ -215,6 +276,20 @@ if (root && playlist && !root.dataset.ready) {
     // still loading the next bit counts as playing, so the icon doesn't flicker
     showPlaying(playing || state === YT.PlayerState.BUFFERING);
 
+    // after a refresh: once the song is playing, jump to where it was. Until
+    // it gets there, keep showing that place
+    if (resume) {
+      if (!playing || asked) return;
+      if (!sought && resume.time > player.getCurrentTime() + 1) {
+        sought = true;
+        player.seekTo(resume.time, true);
+        clearInterval(ticker);
+        ticker = setInterval(update, 500);
+        return;
+      }
+      endResume();
+    }
+
     const data = player.getVideoData();
     if (data?.title) {
       track.textContent = data.title;
@@ -223,14 +298,27 @@ if (root && playlist && !root.dataset.ready) {
     showArt(data?.video_id);
 
     const duration = player.getDuration();
-    if (!seeking) {
-      const percent = duration ? Math.min(100, (player.getCurrentTime() / duration) * 100) : 0;
-      bar.style.width = `${percent}%`;
-      seekBar.setAttribute('aria-valuenow', String(Math.round(percent)));
-    }
+    if (!seeking) showProgress(player.getCurrentTime(), duration);
 
     clearInterval(ticker);
-    if (playing) ticker = setInterval(update, 500);
+    if (playing) {
+      ticker = setInterval(update, 500);
+      save();
+    }
+  }
+
+  // after a refresh: show the song you were on straight away, paused where
+  // it was (YouTube itself only loads once you press play)
+  function showProgress(time: number, duration: number) {
+    const percent = duration ? Math.min(100, (time / duration) * 100) : 0;
+    bar.style.width = `${percent}%`;
+    seekBar.setAttribute('aria-valuenow', String(Math.round(percent)));
+  }
+  if (resume) {
+    track.textContent = resume.title;
+    artist.textContent = resume.artist;
+    showArt(resume.id);
+    showProgress(resume.time, resume.duration);
   }
 
   root.addEventListener('click', async (event) => {
@@ -265,7 +353,13 @@ if (root && playlist && !root.dataset.ready) {
       case 'prev':
         // like most players: back to the start, or the previous song if
         // we're already near the start
-        if (yt.getCurrentTime() > 3) yt.seekTo(0, true);
+        if (resume && resume.time > 3) {
+          // (just after a refresh: play it from the start)
+          shuffled();
+          endResume();
+          if (started) yt.seekTo(0, true);
+          else play(yt);
+        } else if (yt.getCurrentTime() > 3) yt.seekTo(0, true);
         else skip(-1);
         break;
       case 'next':
@@ -281,6 +375,7 @@ if (root && playlist && !root.dataset.ready) {
     if (!player) return;
     const songs = shuffled();
     if (!songs.length) return step === 1 ? player.nextVideo() : player.previousVideo();
+    endResume();
     started = true;
     asked = true;
     at = (at + step + songs.length) % songs.length;
@@ -292,9 +387,15 @@ if (root && playlist && !root.dataset.ready) {
     seeking = !done;
     bar.style.width = `${fraction * 100}%`;
     seekBar.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+    // not playing yet after a refresh: it'll start from there
+    if (resume && !started) {
+      resume.time = fraction * resume.duration;
+      return;
+    }
     if (!player) return;
     const duration = player.getDuration();
     if (!duration) return;
+    if (done) endResume();
     // while dragging, only the bar moves; the song jumps when you let go
     // (and straight away for a click)
     if (done) player.seekTo(fraction * duration, true);
