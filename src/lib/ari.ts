@@ -44,8 +44,15 @@ export async function withdrawFromAri(submissionId: string): Promise<string | nu
     if (error instanceof AriApiError && error.code === 'not_found') return null;   // Ari never got it
     if (error instanceof AriApiError && error.code === 'not_queued') {
       // nothing open: already withdrawn (a retry), or already reviewed
-      const status = await ari().ships.status({ external_id: submissionId }).catch(() => null);
-      return status?.phase === 'withdrawn' ? null : reviewed;
+      // ...or Ari never took it (it refused the ship when it was sent)
+      try {
+        const status = await ari().ships.status({ external_id: submissionId });
+        return status.phase === 'withdrawn' ? null : reviewed;
+      } catch (statusError) {
+        if (statusError instanceof AriApiError && statusError.code === 'not_found') return null;
+        console.error('[ari] status failed', submissionId, statusError);
+        return "Couldn't reach the review system to take it back. Try again in a minute.";
+      }
     }
     // the SDK doesn't retry a withdrawal: ask Ari whether it went through
     const status = await ari().ships.status({ external_id: submissionId }).catch(() => null);
@@ -166,6 +173,8 @@ export async function sendToAri(
       // ("duplicate") and keeps the old version, so an update an admin sends
       // (nothing resubmitted, so submittedAt hasn't moved) is dated now
       shipped_at: opts.updateMessage ? new Date() : s.submittedAt,
+      // Ari refuses the whole ship if this has more than 24 keys (empty ones
+      // count too). Combo missions' extras are only in the description above
       meta: {
         advent_day: s.day,
         mission_title: m.title,
@@ -174,11 +183,6 @@ export async function sendToAri(
         lapse_timelapses: s.lapseTimelapses.map(timelapseUrl),   // ...picked straight from Lapse (LAPSE_PROGRAM_KEY): their durations are the program-added time
         twist: s.twist,                 // "What did you make your own?" (missions that ask)
         audio_url: s.audioUrl,          // music missions: their tune (.wav), if they sent one
-        combo_mission: m.combo,         // "combine 2+ past missions": what the project involves
-        project_kinds: s.projectKinds ?? [],
-        printables_url: s.printablesUrl,
-        itch_url: s.itchUrl,
-        bot_channel_url: s.botChannelUrl,
         guide_track: s.guideTrack,      // two-version missions: 'beginner', 'expert', or what they did instead
         slack_bot_mission: m.slackBot,
         bot_features: s.botFeatures,     // Slack bot missions: their 2 extra features, in their words
