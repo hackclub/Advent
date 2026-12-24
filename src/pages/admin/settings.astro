@@ -51,13 +51,14 @@ const joined = await joinedCount();
     <section class="card">
       <div class="card-head"><h2>RSVPs</h2><span class="muted">{rsvpCount} RSVPs</span></div>
       <p style="margin-top:0">{joined} people have joined so far (RSVPs and sign-ins, each email once).</p>
-      <a class="button ghost" href="/admin/rsvps.csv">Download the RSVPs (CSV)</a>
+      <a class="button ghost" href="/admin/rsvps.csv" data-astro-reload data-astro-prefetch="false">Download the RSVPs (CSV)</a>
     </section>
   </div>
 
   <section class="card">
     <h2>Music</h2>
-    <form class="stack" method="post">
+    <!-- data-astro-reload: a full page load, so the player starts afresh with the new playlist -->
+    <form class="stack" method="post" data-astro-reload>
       <label>YouTube playlist <span class="muted">(a youtube.com or music.youtube.com playlist link: it plays in the platform's music player; empty turns it off)</span>
         <input type="text" name="playlist" value={playlist ? `https://www.youtube.com/playlist?list=${playlist}` : ''} placeholder="https://music.youtube.com/playlist?list=...">
       </label>

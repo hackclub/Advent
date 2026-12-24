@@ -174,6 +174,7 @@ function notes() {
   if (reduceMotion) return;
   setInterval(() => {
     if (document.hidden || document.documentElement.dataset.music !== 'playing') return;
+    if (!document.body.classList.contains('platform')) return;   // not in the admin sidebar
     // the player, or on phones the round corner button it folds into
     const from = [...document.querySelectorAll('.player, .corner-toggle')].find(shown);
     if (!from) return;
@@ -199,7 +200,8 @@ function notes() {
 // (until then, platform.css hides them while <html> has "logo-entering")
 // =====================================================
 
-let entered = false;
+// (not when arriving from /admin, which doesn't load the page afresh)
+let entered = document.readyState === 'complete';
 function enter() {
   if (entered) return;
   entered = true;
@@ -249,9 +251,10 @@ function enter() {
 // =====================================================
 
 function snow() {
-  const canvas = document.querySelector<HTMLCanvasElement>('.platform-snow');
-  if (!canvas || reduceMotion) return;
-  const ctx = canvas.getContext('2d')!;
+  if (reduceMotion) return;
+  // found again on each page: /admin has no snow, so going there and back makes a new canvas
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D;
   const rand = (a: number, b: number) => a + Math.random() * (b - a);
   type Flake = { x: number; y: number; r: number; vy: number; sway: number; swaySpeed: number; alpha: number };
   type Star = { x: number; y: number; size: number; phase: number; speed: number };
@@ -272,9 +275,10 @@ function snow() {
   };
 
   function resize() {
+    if (!canvas) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     w = innerWidth; h = innerHeight;
-    canvas!.width = w * dpr; canvas!.height = h * dpr;
+    canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const count = Math.min(70, Math.round((w * h) / 22000));
     while (flakes.length < count) flakes.push(flake(true));
@@ -325,9 +329,17 @@ function snow() {
   }
 
   addEventListener('resize', resize);
-  resize();
   // each page: no snow on mission pages (they're beige, and scroll)
   document.addEventListener('astro:page-load', () => {
+    const found = document.querySelector<HTMLCanvasElement>('.platform-snow');
+    if (found !== canvas) {
+      canvas = found;
+      if (canvas) {
+        ctx = canvas.getContext('2d')!;
+        resize();
+      }
+    }
+    if (!canvas) { on = false; return; }
     on = !document.body.classList.contains('platform-mission');
     night = document.body.classList.contains('platform-prizes');
     canvas.hidden = !on;

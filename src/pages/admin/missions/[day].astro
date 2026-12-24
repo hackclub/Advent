@@ -340,229 +340,254 @@ const waivers = await db
 </Admin>
 
 <script>
-  const form = document.querySelector<HTMLFormElement>('#mission-form')!;
-  const day = form.dataset.day!;
-  const twoVersions = form.querySelector<HTMLInputElement>('[name="twoVersions"]')!;
+  // (astro:page-load = every time an admin page is shown: see Admin.astro)
+  document.addEventListener('astro:page-load', () => {
+    const editor = document.querySelector<HTMLFormElement>('#mission-form');
+    if (!editor) return;
+    const form = editor;
+    const page = new AbortController();   // stops everything below when you leave the page
+    const { signal } = page;
+    const day = form.dataset.day!;
+    const twoVersions = form.querySelector<HTMLInputElement>('[name="twoVersions"]')!;
 
-  // ---------- unsaved changes ----------
-  // "Unsaved changes" beside Save, and a warning before leaving with them
-  const snapshot = () => new URLSearchParams(new FormData(form) as unknown as Record<string, string>).toString();
-  let savedState = snapshot();
-  let leaving = false;
-  const isDirty = () => !leaving && snapshot() !== savedState;
-  form.addEventListener('submit', () => (leaving = true));
-  addEventListener('beforeunload', (e) => {
-    if (isDirty()) e.preventDefault();
-  });
+    // ---------- unsaved changes ----------
+    // "Unsaved changes" beside Save, and a warning before leaving with them
+    const snapshot = () => new URLSearchParams(new FormData(form) as unknown as Record<string, string>).toString();
+    let savedState = snapshot();
+    let leaving = false;
+    const isDirty = () => !leaving && snapshot() !== savedState;
+    form.addEventListener('submit', () => (leaving = true));
+    addEventListener('beforeunload', (e) => {
+      if (isDirty()) e.preventDefault();
+    }, { signal });
+    // the same warning when moving to another page without reloading. Staying =
+    // that page never finishes loading (and Back / Forward is undone)
+    const here = location.pathname + location.search;
+    const place = history.state?.index;
+    document.addEventListener('astro:before-preparation', (e) => {
+      const back = e.navigationType === 'traverse';
+      const stay = () => (e.loader = () => new Promise<void>(() => {}));
+      if (back && e.to.pathname + e.to.search === here) return stay();   // we never left
+      if (!isDirty() || confirm('Leave without saving? Your changes to this mission will be lost.')) return;
+      stay();
+      if (back) history.go(place - history.state.index);
+    }, { signal });
+    document.addEventListener('astro:before-swap', () => {
+      page.abort();
+      clearTimeout(timer);
+      resizes.disconnect();
+    }, { signal });
 
-  // ---------- uploading a picture ----------
-  // Sends it straight to storage (the same way participants' screenshots
-  // are uploaded), then puts its address in the picture field, or into the
-  // guide where the cursor was.
-  document.querySelectorAll<HTMLInputElement>('[data-upload]').forEach((input) => {
-    const status = input.closest('.field')!.querySelector<HTMLElement>('[aria-live]')!;
-    const target = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${input.dataset.upload}"]`)!;
-    input.addEventListener('change', async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      status.textContent = 'Uploading…';
-      try {
-        const res = await fetch('/api/uploads', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type: file.type, size: file.size }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error);
-        const put = await fetch(body.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
-        if (!put.ok) throw new Error("The upload didn't work. Try again.");
-        if (target instanceof HTMLTextAreaElement) {
-          const at = target.selectionStart ?? target.value.length;
-          const image = `\n![](${body.publicUrl})\n`;
-          target.value = target.value.slice(0, at) + image + target.value.slice(at);
-        } else {
-          target.value = body.publicUrl;
-        }
-        target.dispatchEvent(new Event('input', { bubbles: true }));   // updates the preview
-        status.textContent = 'Uploaded! Remember to save.';
-      } catch (e) {
-        status.textContent = e instanceof Error ? e.message : "The upload didn't work.";
-      } finally {
-        input.value = '';
-      }
-    });
-  });
-
-  // ---------- the live preview ----------
-  // The form (unsaved) is posted into a frame showing the participants'
-  // page with ?preview, which shows it instead of the saved mission (admins
-  // only). It loads in the hidden frame, then the two swap. Where you are in
-  // the preview (the page of the guide, how far down) is kept.
-  type View = 'pick' | 'beginner' | 'expert';
-  const pane = document.querySelector<HTMLElement>('.preview-pane')!;
-  const stage = pane.querySelector<HTMLElement>('.preview-stage')!;
-  const frames = [...stage.querySelectorAll<HTMLIFrameElement>('iframe')];
-  const state = pane.querySelector<HTMLElement>('.preview-state')!;
-  let shown = 0;                       // the frame you see
-  let shownView: View | null = null;   // what it shows
-  let loading: number | null = null;   // the frame loading the next version
-  let view: View = 'beginner';         // what the preview should show
-  let hash = '#overview';              // where on it (the overview or a page of the guide)
-  let scroll = 0;                      // and how far down
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const live = () => frames[shown].contentWindow;
-  const liveHash = () => { try { return live()?.location.hash ?? ''; } catch { return ''; } };
-
-  function refresh() {
-    clearTimeout(timer);
-    if (loading === null) {
-      // staying on the same page: keep where the admin had got to in it
-      if (view === shownView) {
+    // ---------- uploading a picture ----------
+    // Sends it straight to storage (the same way participants' screenshots
+    // are uploaded), then puts its address in the picture field, or into the
+    // guide where the cursor was.
+    document.querySelectorAll<HTMLInputElement>('[data-upload]').forEach((input) => {
+      const status = input.closest('.field')!.querySelector<HTMLElement>('[aria-live]')!;
+      const target = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${input.dataset.upload}"]`)!;
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        status.textContent = 'Uploading…';
         try {
-          hash = liveHash() || hash;
-          scroll = live()?.scrollY ?? 0;
-        } catch { /* not loaded yet */ }
-      } else {
-        scroll = 0;
-      }
-    }
-    loading ??= 1 - shown;
-    state.classList.add('loading');
-    const action = view === 'pick' ? `/app/mission/${day}/pick?preview` : `/app/mission/${day}/?guide=${view}&preview${hash}`;
-    form.setAttribute('action', action);
-    form.setAttribute('target', frames[loading].name);
-    form.submit();   // (skips the browser's checks for required fields: fine for a preview)
-    form.removeAttribute('action');
-    form.removeAttribute('target');
-  }
-  const refreshSoon = (wait = 450) => {
-    clearTimeout(timer);
-    timer = setTimeout(refresh, wait);
-  };
-
-  frames.forEach((frame, i) => {
-    frame.addEventListener('load', () => {
-      if (i !== loading) return;
-      const win = frame.contentWindow!;
-      // the page puts itself at the top once it's ready: go back down after
-      requestAnimationFrame(() => setTimeout(() => win.scrollTo(0, scroll), 0));
-      frames[shown].classList.remove('shown');
-      frames[shown].tabIndex = -1;
-      frame.classList.add('shown');
-      frame.removeAttribute('tabindex');
-      shown = i;
-      shownView = view;
-      loading = null;
-      state.classList.remove('loading');
+          const res = await fetch('/api/uploads', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: file.type, size: file.size }),
+          });
+          const body = await res.json();
+          if (!res.ok) throw new Error(body.error);
+          const put = await fetch(body.uploadUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+          if (!put.ok) throw new Error("The upload didn't work. Try again.");
+          if (target instanceof HTMLTextAreaElement) {
+            const at = target.selectionStart ?? target.value.length;
+            const image = `\n![](${body.publicUrl})\n`;
+            target.value = target.value.slice(0, at) + image + target.value.slice(at);
+          } else {
+            target.value = body.publicUrl;
+          }
+          target.dispatchEvent(new Event('input', { bubbles: true }));   // updates the preview
+          status.textContent = 'Uploaded! Remember to save.';
+        } catch (e) {
+          status.textContent = e instanceof Error ? e.message : "The upload didn't work.";
+        } finally {
+          input.value = '';
+        }
+      });
     });
-  });
 
-  // ---------- what the preview shows ----------
-  const tabs = [...pane.querySelectorAll<HTMLButtonElement>('[data-view]')];
-  function show(next: View, at = '#overview') {
-    if (!twoVersions.checked) next = 'beginner';
-    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === next)));
-    if (next === view && next === shownView && loading === null) {
-      // the same page: just move to that part of it, no reload
-      if (next !== 'pick' && at !== liveHash()) jump(at);
-      return;
+    // ---------- the live preview ----------
+    // The form (unsaved) is posted into a frame showing the participants'
+    // page with ?preview, which shows it instead of the saved mission (admins
+    // only). It loads in the hidden frame, then the two swap. Where you are in
+    // the preview (the page of the guide, how far down) is kept.
+    type View = 'pick' | 'beginner' | 'expert';
+    const pane = document.querySelector<HTMLElement>('.preview-pane')!;
+    const stage = pane.querySelector<HTMLElement>('.preview-stage')!;
+    const frames = [...stage.querySelectorAll<HTMLIFrameElement>('iframe')];
+    const state = pane.querySelector<HTMLElement>('.preview-state')!;
+    let shown = 0;                       // the frame you see
+    let shownView: View | null = null;   // what it shows
+    let loading: number | null = null;   // the frame loading the next version
+    let view: View = 'beginner';         // what the preview should show
+    let hash = '#overview';              // where on it (the overview or a page of the guide)
+    let scroll = 0;                      // and how far down
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const live = () => frames[shown].contentWindow;
+    const liveHash = () => { try { return live()?.location.hash ?? ''; } catch { return ''; } };
+
+    function refresh() {
+      clearTimeout(timer);
+      if (loading === null) {
+        // staying on the same page: keep where the admin had got to in it
+        if (view === shownView) {
+          try {
+            hash = liveHash() || hash;
+            scroll = live()?.scrollY ?? 0;
+          } catch { /* not loaded yet */ }
+        } else {
+          scroll = 0;
+        }
+      }
+      loading ??= 1 - shown;
+      state.classList.add('loading');
+      const action = view === 'pick' ? `/app/mission/${day}/pick?preview` : `/app/mission/${day}/?guide=${view}&preview${hash}`;
+      form.setAttribute('action', action);
+      form.setAttribute('target', frames[loading].name);
+      form.submit();   // (skips the browser's checks for required fields: fine for a preview)
+      form.removeAttribute('action');
+      form.removeAttribute('target');
     }
-    view = next;
-    hash = at;
-    refresh();
-  }
-  // the overview or a page of the guide, in the frame you see: clicks the
-  // page's own navigation (n = 0 is the overview)
-  function jump(at: string) {
-    hash = at;
-    const n = at === '#overview' ? 0 : Number(at.match(/^#guide-(\d+)/)?.[1] ?? 0);
-    frames[shown].contentDocument?.querySelector<HTMLElement>(`[data-go="${n}"]`)?.click();
-  }
-  tabs.forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view as View)));
-  // a link in the preview to the other version, or a card on the pick page
-  addEventListener('message', (e) => {
-    if (e.origin === location.origin && e.data?.missionPreview === 'guide') show(e.data.guide);
-  });
+    const refreshSoon = (wait = 450) => {
+      clearTimeout(timer);
+      timer = setTimeout(refresh, wait);
+    };
 
-  // where the cursor is in a guide: which page ("# Heading" = a section)
-  // and which part of it ("## Heading"), like guideSections in
-  // src/lib/missions.ts. Anything before the first "# Heading" is page 1.
-  function placeInGuide(text: string, at: number) {
-    const first = text.search(/^# /m);
-    let page = (first === -1 ? text : text.slice(0, first)).trim() ? 1 : 0;
-    let part = 0;
-    let fence = false;
-    for (const line of text.slice(0, at).split('\n')) {
-      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-      else if (fence) continue;
-      else if (/^# /.test(line)) { page++; part = 0; }
-      else if (/^## /.test(line)) part++;
+    frames.forEach((frame, i) => {
+      frame.addEventListener('load', () => {
+        if (i !== loading) return;
+        const win = frame.contentWindow!;
+        // the page puts itself at the top once it's ready: go back down after
+        requestAnimationFrame(() => setTimeout(() => win.scrollTo(0, scroll), 0));
+        frames[shown].classList.remove('shown');
+        frames[shown].tabIndex = -1;
+        frame.classList.add('shown');
+        frame.removeAttribute('tabindex');
+        shown = i;
+        shownView = view;
+        loading = null;
+        state.classList.remove('loading');
+      });
+    });
+
+    // ---------- what the preview shows ----------
+    const tabs = [...pane.querySelectorAll<HTMLButtonElement>('[data-view]')];
+    function show(next: View, at = '#overview') {
+      if (!twoVersions.checked) next = 'beginner';
+      tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === next)));
+      if (next === view && next === shownView && loading === null) {
+        // the same page: just move to that part of it, no reload
+        if (next !== 'pick' && at !== liveHash()) jump(at);
+        return;
+      }
+      view = next;
+      hash = at;
+      refresh();
     }
-    return { page: Math.max(page, 1), part };
-  }
+    // the overview or a page of the guide, in the frame you see: clicks the
+    // page's own navigation (n = 0 is the overview)
+    function jump(at: string) {
+      hash = at;
+      const n = at === '#overview' ? 0 : Number(at.match(/^#guide-(\d+)/)?.[1] ?? 0);
+      frames[shown].contentDocument?.querySelector<HTMLElement>(`[data-go="${n}"]`)?.click();
+    }
+    tabs.forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view as View)));
+    // a link in the preview to the other version, or a card on the pick page
+    addEventListener('message', (e) => {
+      if (e.origin === location.origin && e.data?.missionPreview === 'guide') show(e.data.guide);
+    }, { signal });
 
-  // the preview follows what you're editing: a pick-page card shows the
-  // pick page, the overview fields that version's overview, and the guide
-  // the page (and part) your cursor is on
-  let lastPart = '';
-  function follow(field: Element) {
-    const version = (field.closest<HTMLElement>('[data-version]')?.dataset.version ?? view) as View;
-    const where = field.closest<HTMLElement>('[data-preview]')?.dataset.preview;
-    if (where === 'pick') return show('pick');
-    if (where === 'overview') return show(version === 'pick' ? 'beginner' : version, '#overview');
-    if (where === 'guide' && field instanceof HTMLTextAreaElement) {
-      const { page, part } = placeInGuide(field.value, field.selectionStart);
-      show(version as View, `#guide-${page}`);
-      // scroll to the part under the cursor, when it changes
-      const id = part ? `part-${page}-${part}` : '';
-      if (id !== lastPart) {
-        lastPart = id;
-        if (id && loading === null) frames[shown].contentDocument?.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // where the cursor is in a guide: which page ("# Heading" = a section)
+    // and which part of it ("## Heading"), like guideSections in
+    // src/lib/missions.ts. Anything before the first "# Heading" is page 1.
+    function placeInGuide(text: string, at: number) {
+      const first = text.search(/^# /m);
+      let page = (first === -1 ? text : text.slice(0, first)).trim() ? 1 : 0;
+      let part = 0;
+      let fence = false;
+      for (const line of text.slice(0, at).split('\n')) {
+        if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+        else if (fence) continue;
+        else if (/^# /.test(line)) { page++; part = 0; }
+        else if (/^## /.test(line)) part++;
+      }
+      return { page: Math.max(page, 1), part };
+    }
+
+    // the preview follows what you're editing: a pick-page card shows the
+    // pick page, the overview fields that version's overview, and the guide
+    // the page (and part) your cursor is on
+    let lastPart = '';
+    function follow(field: Element) {
+      const version = (field.closest<HTMLElement>('[data-version]')?.dataset.version ?? view) as View;
+      const where = field.closest<HTMLElement>('[data-preview]')?.dataset.preview;
+      if (where === 'pick') return show('pick');
+      if (where === 'overview') return show(version === 'pick' ? 'beginner' : version, '#overview');
+      if (where === 'guide' && field instanceof HTMLTextAreaElement) {
+        const { page, part } = placeInGuide(field.value, field.selectionStart);
+        show(version as View, `#guide-${page}`);
+        // scroll to the part under the cursor, when it changes
+        const id = part ? `part-${page}-${part}` : '';
+        if (id !== lastPart) {
+          lastPart = id;
+          if (id && loading === null) frames[shown].contentDocument?.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       }
     }
-  }
-  form.addEventListener('focusin', (e) => follow(e.target as Element));
-  form.querySelectorAll<HTMLTextAreaElement>('.guide-input').forEach((guide) => {
-    for (const type of ['click', 'keyup'] as const) guide.addEventListener(type, () => follow(guide));
+    form.addEventListener('focusin', (e) => follow(e.target as Element));
+    form.querySelectorAll<HTMLTextAreaElement>('.guide-input').forEach((guide) => {
+      for (const type of ['click', 'keyup'] as const) guide.addEventListener(type, () => follow(guide));
+    });
+
+    // any change: the preview catches up (soon after you stop typing), and
+    // "Unsaved changes" shows
+    const saveBar = form.querySelector<HTMLElement>('.save-bar')!;
+    form.addEventListener('input', (e) => {
+      saveBar.classList.toggle('dirty', isDirty());
+      const field = e.target as HTMLInputElement;
+      if (field.type === 'file') return;
+      if (field === twoVersions && !twoVersions.checked && view !== 'beginner') return show('beginner');
+      refreshSoon(field.type === 'checkbox' || field.type === 'radio' || field.type === 'date' ? 0 : 450);
+    });
+
+    // ---------- desktop or phone ----------
+    // Desktop: the page laid out 1120 wide (its navigation and the guide at
+    // full size: MissionPreview.astro), or the pane's width if wider, shrunk
+    // to fit the pane. Phone: 390 wide, as it is.
+    const devices = [...pane.querySelectorAll<HTMLButtonElement>('[data-device]')];
+    function fit() {
+      const phone = stage.dataset.device === 'phone';
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      const width = phone ? 390 : Math.max(1120, w);
+      const scale = Math.min(1, w / width);
+      stage.style.setProperty('--frame-w', `${width}px`);
+      stage.style.setProperty('--frame-h', `${h / scale}px`);
+      stage.style.setProperty('--frame-scale', String(scale));
+      stage.style.setProperty('--frame-x', `${Math.max(0, (w - width * scale) / 2)}px`);
+    }
+    devices.forEach((button) =>
+      button.addEventListener('click', () => {
+        stage.dataset.device = button.dataset.device;
+        devices.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+        fit();
+      }),
+    );
+    const resizes = new ResizeObserver(fit);
+    resizes.observe(stage);
+    fit();
+
+    refresh();
   });
-
-  // any change: the preview catches up (soon after you stop typing), and
-  // "Unsaved changes" shows
-  const saveBar = form.querySelector<HTMLElement>('.save-bar')!;
-  form.addEventListener('input', (e) => {
-    saveBar.classList.toggle('dirty', isDirty());
-    const field = e.target as HTMLInputElement;
-    if (field.type === 'file') return;
-    if (field === twoVersions && !twoVersions.checked && view !== 'beginner') return show('beginner');
-    refreshSoon(field.type === 'checkbox' || field.type === 'radio' || field.type === 'date' ? 0 : 450);
-  });
-
-  // ---------- desktop or phone ----------
-  // Desktop: the page laid out 1120 wide (its navigation and the guide at
-  // full size: MissionPreview.astro), or the pane's width if wider, shrunk
-  // to fit the pane. Phone: 390 wide, as it is.
-  const devices = [...pane.querySelectorAll<HTMLButtonElement>('[data-device]')];
-  function fit() {
-    const phone = stage.dataset.device === 'phone';
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    const width = phone ? 390 : Math.max(1120, w);
-    const scale = Math.min(1, w / width);
-    stage.style.setProperty('--frame-w', `${width}px`);
-    stage.style.setProperty('--frame-h', `${h / scale}px`);
-    stage.style.setProperty('--frame-scale', String(scale));
-    stage.style.setProperty('--frame-x', `${Math.max(0, (w - width * scale) / 2)}px`);
-  }
-  devices.forEach((button) =>
-    button.addEventListener('click', () => {
-      stage.dataset.device = button.dataset.device;
-      devices.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
-      fit();
-    }),
-  );
-  new ResizeObserver(fit).observe(stage);
-  fit();
-
-  refresh();
 </script>

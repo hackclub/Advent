@@ -1,9 +1,10 @@
 ---
 // The music player: plays the YouTube playlist set at /admin
-// (its code is src/scripts/player.ts, loaded by src/layouts/Platform.astro).
+// (its code is src/scripts/player.ts, loaded by src/layouts/Platform.astro and Admin.astro;
+// its styles are src/styles/player.css).
 // It's its own file because it sits in a different place on the calendar
-// (left) and on mission pages (bottom right). transition:persist keeps this
-// exact element, and the music, when you go to another platform page.
+// (left), on mission pages (bottom right) and at /admin (in the sidebar). transition:persist keeps this
+// exact element, and the music, when you go to another of these pages.
 interface Props {
   /** the YouTube playlist's ID, or null when there's no music yet */
   playlist: string | null;

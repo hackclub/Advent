@@ -1,11 +1,20 @@
 ---
 // The frame for the organisers' pages under /admin: a sidebar to move
 // between them, and the page's title (with room for buttons beside it).
+//
+// Like the platform, it moves between pages without reloading (ClientRouter),
+// so the music carries on from the calendar. That means a page's <script>
+// only runs once: put its code in document.addEventListener('astro:page-load')
+// so it runs each time a page is shown. Links to downloads need
+// data-astro-reload.
 import '../styles/style.css';
+import '../styles/player.css';
 import '../styles/admin.css';
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { db, slackMessages, submissions } from '../db';
-import { platformOpen } from '../lib/settings';
+import { ClientRouter } from 'astro:transitions';
+import Player from '../components/Player.astro';
+import { getSetting, MUSIC_PLAYLIST, platformOpen } from '../lib/settings';
 
 export type Section = 'overview' | 'submissions' | 'missions' | 'prizes' | 'feedback' | 'slack' | 'settings' | 'clubs';
 
@@ -34,6 +43,8 @@ const [{ failed }] = await db
   ));
 const open = await platformOpen();
 const user = Astro.locals.user;
+// the music player's YouTube playlist (set in Settings; empty = no music)
+const playlist = (await getSetting(MUSIC_PLAYLIST)) || null;
 
 const links: { key: Section; href: string; label: string; badge?: number; badgeTitle?: string }[] = [
   { key: 'overview', href: '/admin/', label: 'Overview' },
@@ -49,12 +60,14 @@ const links: { key: Section; href: string; label: string; badge?: number; badgeT
 const visible = Astro.locals.isClubsTeam ? links.filter((l) => l.key === 'clubs') : links;
 ---
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" transition:animate="none">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{title} · Advent admin</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <!-- moves between pages without reloading, so the music keeps playing -->
+  <ClientRouter />
 </head>
 <body class="admin">
   <aside class="admin-side">
@@ -67,6 +80,8 @@ const visible = Astro.locals.isClubsTeam ? links.filter((l) => l.key === 'clubs'
         </a>
       ))}
     </nav>
+    <!-- the same player as on the calendar, still playing -->
+    <Player playlist={playlist} />
     <div class="side-foot">
       <a href={Astro.locals.isClubsTeam ? undefined : '/admin/settings/'} class:list={['platform-state', { open }]}>
         <span class="dot"></span> Platform {open ? 'open' : 'closed'}
@@ -86,5 +101,21 @@ const visible = Astro.locals.isClubsTeam ? links.filter((l) => l.key === 'clubs'
     </header>
     <slot />
   </main>
+
+  <!-- the music player's code. Runs once: the player stays as you move between pages -->
+  <script>
+    import '../scripts/player';
+  </script>
+
+  <!-- forms with no action post to the page's whole address, as browsers do.
+       (ClientRouter leaves out the ?filters when a form has a field or
+       button called "action", as most here do.) -->
+  <script>
+    document.addEventListener('submit', (event) => {
+      const form = event.target as HTMLFormElement;
+      if (!document.body.classList.contains('admin') || form.hasAttribute('action')) return;
+      if (form.getAttribute('method')?.toLowerCase() === 'post') form.setAttribute('action', location.href);
+    }, true);
+  </script>
 </body>
 </html>

@@ -90,7 +90,7 @@ const groups: { title: string; kinds: AutoKind[] }[] = [
         {g.kinds.map((kind) => {
           const a = autos[kind];
           return (
-            <form class="card auto" method="post" id={kind}>
+            <form class="card auto" method="post" id={kind} action={`#${kind}`}>
               <input type="hidden" name="kind" value={kind}>
               <div class="top">
                 <h2>{a.label}</h2>
@@ -117,7 +117,7 @@ const groups: { title: string; kinds: AutoKind[] }[] = [
 
   <h2>Email</h2>
   <div class="grid halves">
-    <form class="card auto" method="post" id="email-afternoon">
+    <form class="card auto" method="post" id="email-afternoon" action="#email-afternoon">
       <input type="hidden" name="email" value="afternoon">
       <div class="top">
         <h2>3pm email</h2>

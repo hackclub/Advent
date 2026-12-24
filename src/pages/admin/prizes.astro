@@ -138,27 +138,38 @@ const rows = await db.select().from(prizes).orderBy(asc(prizes.position), asc(pr
 </Admin>
 
 <script>
-  // a picked picture shows straight away (it's saved with "Save" / "Add prize")
-  document.querySelectorAll<HTMLInputElement>('.prize-pick input[type="file"]').forEach((input) => {
-    input.addEventListener('change', () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const box = input.parentElement!;
-      box.querySelector('span')?.remove();
-      let img = box.querySelector('img');
-      if (!img) {
-        img = document.createElement('img');
-        img.alt = '';
-        box.prepend(img);
-      }
-      img.src = URL.createObjectURL(file);
-      box.classList.add('changed');
+  // (astro:page-load = every time an admin page is shown: see Admin.astro)
+  document.addEventListener('astro:page-load', () => {
+    if (!document.querySelector('.prize-add')) return;
+    // a picked picture shows straight away (it's saved with "Save" / "Add prize")
+    document.querySelectorAll<HTMLInputElement>('.prize-pick input[type="file"]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const box = input.parentElement!;
+        box.querySelector('span')?.remove();
+        let img = box.querySelector('img');
+        if (!img) {
+          img = document.createElement('img');
+          img.alt = '';
+          box.prepend(img);
+        }
+        img.src = URL.createObjectURL(file);
+        box.classList.add('changed');
+      });
     });
-  });
-  // Delete asks first
-  document.querySelectorAll<HTMLButtonElement>('button[value="delete"]').forEach((button) => {
-    button.addEventListener('click', (event) => {
-      if (!confirm(`Take "${button.dataset.title}" out of the gift shop?`)) event.preventDefault();
+    // Delete asks first
+    document.querySelectorAll<HTMLButtonElement>('button[value="delete"]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        if (!confirm(`Take "${button.dataset.title}" out of the gift shop?`)) event.preventDefault();
+      });
+    });
+    // after saving, back to the tier it's in (the redirect's own #tier doesn't
+    // reach the page through ClientRouter)
+    document.querySelectorAll<HTMLFormElement>('.prize-add, form.prize-line').forEach((form) => {
+      form.addEventListener('submit', () => {
+        form.setAttribute('action', `#${form.querySelector<HTMLSelectElement>('[name="tier"]')!.value}`);
+      });
     });
   });
 </script>

@@ -34,7 +34,7 @@ const csv = filterHref('/admin/submissions.csv', { ...f, page: 1 }, {});
 const now = Date.now();
 ---
 <Admin title="Submissions" section="submissions" subtitle={f.day ? `Day ${f.day}: ${titles.get(f.day) ?? ''}` : 'Every mission'}>
-  <a slot="actions" class="button ghost" href={csv}>Download CSV</a>
+  <a slot="actions" class="button ghost" href={csv} data-astro-reload data-astro-prefetch="false">Download CSV</a>
 
   <nav class="tabs" aria-label="Status">
     {tabs.map((t) => (

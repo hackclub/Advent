@@ -224,32 +224,36 @@ const columns: { key: string; label: string; title?: string }[] = [
 </style>
 
 <script>
-  // The clubs table's Columns list: unticking one hides that column, and
-  // the choice is remembered in this browser.
-  const KEY = 'advent.clubs.hidden';
-  const boxes = [...document.querySelectorAll<HTMLInputElement>('.columns input')];
-  let hidden: string[] = [];
-  try {
-    hidden = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-  } catch {
-    // nothing remembered (or it can't be read): every column shows
-  }
-  const show = () => {
-    for (const box of boxes) {
-      box.checked = !hidden.includes(box.value);
-      document.querySelectorAll<HTMLElement>(`#clubs-table [data-col="${box.value}"]`).forEach((cell) => (cell.hidden = !box.checked));
+  // (astro:page-load = every time an admin page is shown: see Admin.astro)
+  document.addEventListener('astro:page-load', () => {
+    if (!document.querySelector('#clubs-table')) return;
+    // The clubs table's Columns list: unticking one hides that column, and
+    // the choice is remembered in this browser.
+    const KEY = 'advent.clubs.hidden';
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('.columns input')];
+    let hidden: string[] = [];
+    try {
+      hidden = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    } catch {
+      // nothing remembered (or it can't be read): every column shows
     }
-  };
-  show();
-  for (const box of boxes) {
-    box.addEventListener('change', () => {
-      hidden = boxes.filter((b) => !b.checked).map((b) => b.value);
-      try {
-        localStorage.setItem(KEY, JSON.stringify(hidden));
-      } catch {
-        // can't be remembered: it still applies to this visit
+    const show = () => {
+      for (const box of boxes) {
+        box.checked = !hidden.includes(box.value);
+        document.querySelectorAll<HTMLElement>(`#clubs-table [data-col="${box.value}"]`).forEach((cell) => (cell.hidden = !box.checked));
       }
-      show();
-    });
-  }
+    };
+    show();
+    for (const box of boxes) {
+      box.addEventListener('change', () => {
+        hidden = boxes.filter((b) => !b.checked).map((b) => b.value);
+        try {
+          localStorage.setItem(KEY, JSON.stringify(hidden));
+        } catch {
+          // can't be remembered: it still applies to this visit
+        }
+        show();
+      });
+    }
+  });
 </script>

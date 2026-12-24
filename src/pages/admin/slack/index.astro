@@ -208,14 +208,18 @@ const addTo = (id: string) => {
 </Admin>
 
 <script>
-  // show only the fields for the audience that's picked
-  const form = document.querySelector<HTMLFormElement>('#compose')!;
-  const update = () => {
-    const type = (form.elements.namedItem('type') as RadioNodeList).value;
-    form.querySelectorAll<HTMLElement>('[data-for]').forEach((el) => {
-      el.hidden = !el.dataset.for!.split(' ').includes(type);
-    });
-  };
-  form.addEventListener('change', update);
-  update();
+  // (astro:page-load = every time an admin page is shown: see Admin.astro)
+  document.addEventListener('astro:page-load', () => {
+    // show only the fields for the audience that's picked
+    const form = document.querySelector<HTMLFormElement>('#compose');
+    if (!form) return;
+    const update = () => {
+      const type = (form.elements.namedItem('type') as RadioNodeList).value;
+      form.querySelectorAll<HTMLElement>('[data-for]').forEach((el) => {
+        el.hidden = !el.dataset.for!.split(' ').includes(type);
+      });
+    };
+    form.addEventListener('change', update);
+    update();
+  });
 </script>

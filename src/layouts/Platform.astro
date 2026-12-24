@@ -13,6 +13,7 @@
 // the middle (scrolling there), and the music player, menu and you exactly
 // where they are on the calendar, as is the logo (no days complete or events).
 import '../styles/style.css';
+import '../styles/player.css';
 import '../styles/platform.css';
 import { TOTAL_DAYS } from '../lib/schedule';
 import { daysComplete, returnedProjects } from '../lib/submissions';
@@ -109,9 +110,10 @@ const settingsHref = here.startsWith('/app/settings')
        down): this hides it until then. Not for people who've turned off
        animations. -->
   <script is:inline>
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('logo-entering');
+    // (only on a real page load, not when arriving from /admin without one)
+    if (document.readyState === 'loading' && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('logo-entering');
   </script>
-  <!-- moves between platform pages without reloading, so the music keeps playing -->
+  <!-- moves between platform pages (and /admin) without reloading, so the music keeps playing -->
   <ClientRouter />
 </head>
 <body class:list={['platform', { 'platform-mission': mission, 'platform-prizes night': current === 'prizes', 'has-fix-banner': returned.length > 0 }]}>

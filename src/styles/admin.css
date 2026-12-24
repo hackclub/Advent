@@ -61,6 +61,30 @@ body.admin {
 .platform-state .dot { width: 9px; height: 9px; border-radius: 50%; background: #e7a19a; }
 .platform-state.open .dot { background: #8fdc6e; box-shadow: 0 0 0 3px rgb(143 220 110 / 0.25); }
 
+/* the music player (player.css), in the sidebar's own colours: no box, just
+   a line above it. (.admin-side .player: stronger than .admin button) */
+.admin-side { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: rgb(251 238 221 / 0.3) transparent; }
+.admin-side > * { flex-shrink: 0; }
+.admin-side .player {
+  --u: 1px;
+  --player-ink: var(--cream);
+  --player-paper: var(--red-dark);
+  --player-track: rgb(251 238 221 / 0.25);
+  margin-top: auto;
+  padding: 16px 10px 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid rgb(251 238 221 / 0.2);
+  border-radius: 0;
+}
+.admin-side .player + .side-foot { margin-top: 0; padding-top: 16px; border-top: 1px solid rgb(251 238 221 / 0.2); }
+.admin-side .player-tag { display: none; }
+.admin-side .player-now { margin-top: 0; }
+.admin-side .player-art { border-width: 1px; }
+.admin-side .player-bar[data-player-seek] { margin: 16px 2px 14px; }
+.admin-side .player button { padding: 0; border: 0; background: none; color: var(--cream); line-height: 0; }
+.admin-side .player-volume { margin: 12px 24px 0; }
+
 /* ---------- page ---------- */
 .admin main { min-width: 0; max-width: 1240px; box-sizing: border-box; padding: 28px 36px 72px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
@@ -243,6 +267,14 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
   .admin-side nav { display: flex; flex-wrap: wrap; gap: 2px; }
   .admin-side .side-foot { margin: 0; display: flex; gap: 14px; }
   .admin-side .who { display: none; }
+  .admin-side { overflow: visible; }
+  .admin-side > * { flex-shrink: 1; }
+  /* the player: one line across the bar (phones have their own volume buttons) */
+  .admin-side .player { flex: 1 1 100%; order: 1; display: flex; align-items: center; gap: 16px; margin: 0; padding: 10px 0 0; }
+  .admin-side .player + .side-foot { padding: 0; border: 0; }
+  .admin-side .player-now { flex: 1; min-width: 0; }
+  .admin-side .player-bar[data-player-seek] { flex: 1; margin: 0; }
+  .admin-side .player-volume { display: none; }
   .admin main { padding: 20px 16px 56px; }
   .grid.two, .grid.halves, .detail { grid-template-columns: 1fr; }
   .admin .pair { grid-template-columns: 1fr; }
