@@ -66,11 +66,17 @@ const countdown = current
     {countdown && (
       <p class="calendar-countdown" data-until={countdown.until} data-day={countdown.day} data-kind={countdown.kind}>{countdown.text} <span>--:--:--</span>!</p>
     )}
+    <!-- the board the boxes sit on: navy wrapping paper (platform.css) with a
+         garland round its edge, made from divider.png. Both pictures here
+         are made by scripts/calendar-board.py. On phones it fades away as the
+         calendar zooms in on today's door -->
+    <div class="calendar-board" aria-hidden="true"></div>
+    <img class="calendar-frame" src="/assets/calendar/calendar_frame.webp" alt="">
     <!-- the window and the art inside it: on phones, the last step of the
          opening run zooms the art in on today's door (script below) -->
     <div class="calendar-window" data-today={current?.day}>
     <div class="calendar-art">
-    <img class="calendar-bg" src="/assets/calendar/calendar_background.webp" alt="Advent calendar">
+    <img class="calendar-bg" src="/assets/calendar/calendar_boxes.webp" alt="Advent calendar">
     <!-- today's door gets class "door-today" (click it to open it). Past days'
          doors get "door-today door-past": the same door, opened by the script
          below as the page loads (every door starts closed, then the past ones
@@ -82,7 +88,7 @@ const countdown = current
          the link to that day's mission, with the mission's picture above it if it
          has one. -->
     {doors.map(({ day, door, sent, image, fix }) =>
-      door === 'today' ? (
+      door === 'today' ? (<>
         <div class={`door door-${day} door-today${day === current?.day ? ' door-current' : ''}`} role="button" tabindex="0" aria-label={`Open day ${day}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt={`Day ${day}`}>
           <a class="door-prize" href={`/app/mission/${day}/`} tabindex="-1" data-cover>
@@ -94,7 +100,10 @@ const countdown = current
             <span class="door-prize-button">View mission</span>
           </a>
         </div>
-      ) : door === 'past' && fix ? (
+        <!-- the golden light behind it until it's opened (after the door, so
+             looking up ".door-N" finds the door first) -->
+        <div class={`door-light door-${day}`} aria-hidden="true"></div>
+      </>) : door === 'past' && fix ? (
         <div class={`door door-${day} door-today door-past door-fix${day === current?.day ? ' door-current' : ''}`} data-day={day}>
           <img src={`/assets/calendar/door_${day}.webp`} alt="">
           <a class="door-prize" href={`/app/mission/${day}/submit`} tabindex="-1" data-cover aria-label={`Day ${day}: returned for changes, fix it`}>
