@@ -485,8 +485,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                 )}
                 {asks.slackBot && (
                   <label class="submit-field" data-needs={needs('slackBot')}>
-                    <span>Your bot's 2 (or more) extra features <span class="req">*</span></span>
-                    <small class="submit-hint">What does your bot do beyond welcoming people? List em out!</small>
+                    <span>Your bot's 2 (or more) {asks.combo ? '' : 'extra '}features <span class="req">*</span></span>
+                    <small class="submit-hint">{asks.combo ? 'What does your bot do? List em out!' : 'What does your bot do beyond welcoming people? List em out!'}</small>
                     <textarea name="botFeatures" required minlength="40" maxlength="1500" rows="4" placeholder="1. /roll: a slash command that rolls a dice and posts the result.&#10;2. It DMs people who join with a list of my favourite channels.">{fill.botFeatures}</textarea>
                   </label>
                 )}

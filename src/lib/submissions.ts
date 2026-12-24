@@ -511,6 +511,7 @@ export async function submitMission(
         botLink,
         slackId: user.slackId!,
         waitMs: 25_000,
+        anyBot: asks.combo,   // a combo mission's bot can be any bot
       });
       const failed = blocking(result.checks);
       if (failed) {

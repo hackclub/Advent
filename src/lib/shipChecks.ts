@@ -221,7 +221,8 @@ export async function hardwareChecks(ref: RepoRef): Promise<ShipCheck[]> {
 // repo opens and has a README; the channel is real, public, not archived
 // (and theirs, or it's a warning); and the feature checker (checker/, its
 // own sandboxed deployment running opencode) agrees the code does 2 things
-// beyond the welcome message they describe.
+// beyond the welcome message they describe. A combo mission's bot can be
+// any bot (anyBot): it needs 2 things, not a welcome.
 
 /** The channel ID in a Slack channel link: hackclub.slack.com/archives/C...
  *  (Copy link in Slack) or app.slack.com/client/T.../C... (the address bar) */
@@ -248,6 +249,7 @@ export type SlackBotInput = {
   botLink: string;     // which bot is theirs: its app's page, or its Slack profile
   slackId: string;     // theirs, to tell if the channel is theirs
   waitMs: number;      // how long to wait for the feature checker before "pending"
+  anyBot?: boolean;    // any Slack bot (combo missions), not the guide's welcomer bot
 };
 
 /** The checks for a Slack bot mission, and what the feature checker said
@@ -271,19 +273,19 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
   checks.push(...channel);
 
   // the features: described, then checked against the code
-  const label = 'Does 2 things beyond welcoming people';
+  const label = input.anyBot ? 'Does at least 2 things' : 'Does 2 things beyond welcoming people';
   const text = input.features.trim();
   if (text.length < MIN_FEATURES) {
-    checks.push({ key: 'features', label, status: 'fail', detail: 'List what your bot does beyond welcoming people (at least 2 things) in the box above.' });
+    checks.push({ key: 'features', label, status: 'fail', detail: input.anyBot ? 'List what your bot does (at least 2 things) in the box above.' : 'List what your bot does beyond welcoming people (at least 2 things) in the box above.' });
   } else if (!repoOk) {
     checks.push({ key: 'features', label, status: 'fail', detail: "We'll check your features once we can open your repo." });
   } else {
-    const answer = await checkFeatures(input.repo, text.slice(0, MAX_FEATURES), input.waitMs);
+    const answer = await checkFeatures(input.repo, text.slice(0, MAX_FEATURES), input.waitMs, input.anyBot);
     if (answer === 'pending') {
       checks.push({ key: 'features', label, status: 'pending', detail: 'Reading your code... this takes about 20 seconds.' });
     } else if (answer === null) {
       // not set up: reviewers check by hand
-      checks.push({ key: 'features', label, status: 'warn', detail: "We can't check this automatically right now: reviewers will look for your 2 extra features." });
+      checks.push({ key: 'features', label, status: 'warn', detail: `We can't check this automatically right now: reviewers will look for your 2 ${input.anyBot ? '' : 'extra '}features.` });
     } else {
       features = answer;
       checks.push(
@@ -291,7 +293,7 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
           ? { key: 'features', label, status: 'pass' }
           : answer.status === 'fail'
             ? { key: 'features', label, status: 'fail', detail: answer.reason }
-            : { key: 'features', label, status: 'warn', detail: `${answer.reason} You can still submit: reviewers will look for your 2 extra features.` },
+            : { key: 'features', label, status: 'warn', detail: `${answer.reason} You can still submit: reviewers will look for your 2 ${input.anyBot ? '' : 'extra '}features.` },
       );
     }
   }
