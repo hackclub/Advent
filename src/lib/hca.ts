@@ -5,11 +5,19 @@ import { HCA_CLIENT_ID, HCA_CLIENT_SECRET, HCA_ISSUER, HCA_SCOPE } from 'astro:e
 /** Asked for only when someone submits (or has submitted) a project, so
  *  signing up doesn't ask for it. The same as Fallen. */
 export const ADDRESS_SCOPE = 'address';
+/** Asked for together with the address: Unified needs a birthday with every
+ *  approved project. */
+export const BIRTHDATE_SCOPE = 'birthdate';
 
-export const addressIn = (scopes: string | null | undefined) => (scopes ?? '').split(/\s+/).includes(ADDRESS_SCOPE);
+const scopeIn = (scope: string) => (scopes: string | null | undefined) => (scopes ?? '').split(/\s+/).includes(scope);
+export const addressIn = scopeIn(ADDRESS_SCOPE);
+export const birthdateIn = scopeIn(BIRTHDATE_SCOPE);
 
 /** Whether they've shared their address with us through Hack Club Auth. */
 export const addressShared = (user: { hcaScopes: string | null }) => addressIn(user.hcaScopes);
+
+/** Whether they've shared both their address and their birthday. */
+export const profileShared = (user: { hcaScopes: string | null }) => addressIn(user.hcaScopes) && birthdateIn(user.hcaScopes);
 
 /** Where someone adds an address to their Hack Club Auth account; it sends
  *  them back to `returnTo` (a full URL). */
@@ -21,7 +29,7 @@ export function authorizeUrl(opts: { redirectUri: string; state: string; loginHi
     client_id: HCA_CLIENT_ID,
     redirect_uri: opts.redirectUri,
     response_type: 'code',
-    scope: opts.address ? `${HCA_SCOPE} ${ADDRESS_SCOPE}` : HCA_SCOPE,
+    scope: opts.address ? `${HCA_SCOPE} ${ADDRESS_SCOPE} ${BIRTHDATE_SCOPE}` : HCA_SCOPE,
     state: opts.state,
   });
   if (opts.loginHint) params.set('login_hint', opts.loginHint);
@@ -58,6 +66,8 @@ export interface HcaIdentity {
   ysws_eligible?: boolean;
   /** only with the address scope (empty if they have none on file) */
   addresses?: HcaAddress[];
+  /** only with the birthdate scope (YYYY-MM-DD; missing if none on file) */
+  birthday?: string;
 }
 
 export interface HcaAddress {

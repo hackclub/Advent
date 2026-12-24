@@ -11,7 +11,7 @@ import { startSlackWorker } from './lib/slackQueue';
 import { startAirtableSync } from './lib/airtable';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db, submissions, type User } from './db';
-import { addressShared } from './lib/hca';
+import { profileShared } from './lib/hca';
 
 // Sent with every page: no other site may show ours in a frame (so nobody
 // can trick an organiser into clicking "Open the platform" through one),
@@ -87,10 +87,11 @@ async function guard(context: APIContext, next: MiddlewareNext): Promise<Respons
 }
 
 /** Like Fallen: someone who sent a project before submitting asked for
- *  their address has to share it (signing in again with Hack Club Auth's
- *  address scope) before they can use the platform. */
+ *  their address (and, since Unified needs it, their birthday) has to share
+ *  it, signing in again with Hack Club Auth's address and birthdate scopes,
+ *  before they can use the platform. */
 async function owesAddress(user: User): Promise<boolean> {
-  if (user.bannedAt || addressShared(user)) return false;
+  if (user.bannedAt || profileShared(user)) return false;
   const [sent] = await db
     .select({ id: submissions.id })
     .from(submissions)

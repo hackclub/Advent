@@ -466,7 +466,7 @@ export async function submissionRows(): Promise<Map<string, SubmissionRow>> {
     const [first, ...rest] = (u.name ?? '').trim().split(/\s+/);
     const firstName = who?.first_name ?? address?.first_name ?? (first || null);
     const lastName = who?.last_name ?? address?.last_name ?? (rest.join(' ') || null);
-    const birthday = (who as { birthday?: string } | null)?.birthday ?? null;
+    const birthday = who?.birthday ?? null;
     const range = `${usDate(s.windowStart)}-${usDate(new Date(s.windowEnd.getTime() - 1))}`;
     const fc = s.featureCheck;
 

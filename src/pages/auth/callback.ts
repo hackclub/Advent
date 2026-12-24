@@ -2,7 +2,7 @@
 import type { APIRoute } from 'astro';
 import { db, users } from '../../db';
 import { eq } from 'drizzle-orm';
-import { addressIn, addressPortalUrl, exchangeCode, fetchIdentity } from '../../lib/hca';
+import { addressIn, addressPortalUrl, birthdateIn, exchangeCode, fetchIdentity } from '../../lib/hca';
 import { currentUser, safeReturnTo, startSession } from '../../lib/session';
 import { isAdmin } from '../../lib/admin';
 import { platformOpen } from '../../lib/settings';
@@ -34,8 +34,9 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   });
   const identity = await fetchIdentity(accessToken);
   // without a scope from Hack Club Auth, the identity says: it has
-  // `addresses` only when the address was shared
-  const scopes = scope ?? ('addresses' in identity ? 'address' : null);
+  // `addresses` only when the address was shared (and `birthday` only with
+  // the birthdate scope, if they have one on file)
+  const scopes = scope ?? ([...('addresses' in identity ? ['address'] : []), ...('birthday' in identity ? ['birthdate'] : [])].join(' ') || null);
   // everyone who signs in (or RSVPs by signing in) joins #advent
   addToAdventChannel(identity.slack_id);
 
@@ -60,9 +61,10 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
     .values({ hcaId: identity.id, timezone, ...details })
     .onConflictDoUpdate({ target: users.hcaId, set: details })
     .returning();
-  // the token is kept for reading their address later, so a plain sign-in
-  // doesn't swap one that can read it for one that can't
-  if (!addressIn(user!.hcaScopes) || addressIn(scopes)) {
+  // the token is kept for reading their address and birthday later, so a
+  // plain sign-in doesn't swap one that can read them for one that can't
+  const keeps = (has: (s: string | null | undefined) => boolean) => !has(user!.hcaScopes) || has(scopes);
+  if (keeps(addressIn) && keeps(birthdateIn)) {
     await db.update(users).set({ hcaToken: accessToken, hcaScopes: scopes }).where(eq(users.id, user!.id));
   }
 

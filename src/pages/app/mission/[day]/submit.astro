@@ -12,7 +12,7 @@ import { MAX_MODEL_FILES, MODEL_EXTENSIONS, SOURCE_EXTENSIONS } from '../../../.
 import { acceptingSubmissions, hasExtraGrace, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE, windowState } from '../../../../lib/schedule';
 import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, uncountedSeconds, undoSubmission } from '../../../../lib/submissions';
 import { LapseError, timelapseUrl, type TimelapseOption } from '../../../../lib/lapse';
-import { addressShared } from '../../../../lib/hca';
+import { profileShared } from '../../../../lib/hca';
 import { guideSections, isLive } from '../../../../lib/missions';
 
 export const prerender = false;
@@ -35,11 +35,12 @@ let errorFromChecks = false;   // it's a pre-ship check: the page's own check re
 let posted: FormData | null = null;   // what was just sent, if it was
 let undoError: string | null = null;  // why "Undo ship" didn't work
 // sending a project needs their address (Hack Club Auth's address scope),
-// like Fallen, so prizes can be shipped. It's asked for when they press
+// like Fallen, so prizes can be shipped (and their birthday, which Unified
+// needs). It's asked for when they press
 // Submit, not before: the page saves what they've filled in, sends them to
 // Hack Club Auth (signing in again asks for it), and fills it back in when
 // they're returned here (the script below). This is where it sends them
-const addressUrl = addressShared(user)
+const addressUrl = profileShared(user)
   ? null
   : `/auth/login?${new URLSearchParams({ address: '1', return_to: `/app/mission/${day}/submit` })}`;
 if (Astro.request.method === 'POST') {
