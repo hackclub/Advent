@@ -2,10 +2,10 @@
 // Slack: *bold*, _italic_, ~strike~, `code`, quotes, links, mentions, and
 // the Hack Club Slack's emojis (from Cachet).
 import { SLACK_ADVENT_CHANNEL } from 'astro:env/server';
-import { slackEmoji, slackUsername } from './cachet';
+import { slackUsername } from './cachet';
+import { EMOJI, emojiImg, findEmojis } from './emoji';
 import { channelInfo } from './slack';
 
-const EMOJI = /:([\p{L}\p{N}_'+-]+)(?:::skin-tone-[2-6])?:/gu;
 const USER = /<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g;
 const CHANNEL = /<#([CG][A-Z0-9]+)(?:\|([^>]*))?>/g;
 
@@ -38,7 +38,7 @@ const withEmoji = (html: string, names: Names) =>
   html.replace(EMOJI, (code, name: string) => {
     const url = names.emoji.get(name.toLowerCase());
     // Slack leaves names it doesn't know as they are
-    return url ? `<img class="emoji" src="${escapeHtml(url)}" alt="${code}" title="${code}">` : code;
+    return url ? emojiImg(code, url) : code;
   });
 
 const link = (url: string, label: string) =>
@@ -116,7 +116,7 @@ function lines(text: string, names: Names): string {
 export async function slackHtml(message: string): Promise<string> {
   const text = message.replace(/[\uE000\uE001]/g, '').replace(/\r\n?/g, '\n');
   const [emoji, users, channels] = await Promise.all([
-    lookUp([...text.matchAll(EMOJI)].map((m) => m[1].toLowerCase()), slackEmoji),
+    findEmojis([...text.matchAll(EMOJI)].map((m) => m[1])),
     lookUp([...text.matchAll(USER)].map((m) => m[1]), slackUsername),
     lookUp([...text.matchAll(CHANNEL)].filter((m) => !m[2]).map((m) => m[1]), channelName),
   ]);

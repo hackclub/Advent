@@ -32,23 +32,38 @@ export function slackAvatar(slackId: string): string {
 }
 
 const emojis = new Map<string, { url: string | null; at: number }>();
+const asking = new Map<string, Promise<string | null>>();
 
-/** An emoji's picture by its name (no colons), one of the Hack Club Slack's
- *  own or a standard one; null if there's no such emoji. */
-export async function slackEmoji(name: string): Promise<string | null> {
-  const cached = emojis.get(name);
-  if (cached && Date.now() - cached.at < FRESH) return cached.url;
+// (Cachet doesn't decode %2B, so :+1:'s plus goes as it is)
+async function askEmoji(name: string): Promise<string | null> {
+  let url = emojis.get(name)?.url ?? null;
+  let at = Date.now();
   try {
-    const response = await fetch(`https://cachet.dunkirk.sh/emojis/${encodeURIComponent(name)}`, {
+    const response = await fetch(`https://cachet.dunkirk.sh/emojis/${encodeURIComponent(name).replaceAll('%2B', '+')}`, {
       signal: AbortSignal.timeout(3000),
     });
     if (!response.ok && response.status !== 404) throw new Error(`Cachet said ${response.status}`);
     const body = response.ok ? ((await response.json()) as { imageUrl?: string }) : null;
-    const url = body?.imageUrl?.startsWith('https://') ? body.imageUrl : null;
-    emojis.set(name, { url, at: Date.now() });
-    return url;
+    url = body?.imageUrl?.startsWith('https://') ? body.imageUrl : null;
   } catch (error) {
     console.error(`Couldn't get the :${name}: emoji: ${error}`);
-    return cached?.url ?? null;
+    at -= FRESH - 60_000;   // keep what we had, and try again in a minute
   }
+  emojis.set(name, { url, at });
+  return url;
+}
+
+/** An emoji's picture by its name (no colons), one of the Hack Club Slack's
+ *  own or a standard one; null if there's no such emoji. Guides wait for
+ *  this, so only an emoji's first use asks Cachet while they do: later
+ *  checks happen in the background. */
+export async function slackEmoji(name: string): Promise<string | null> {
+  const cached = emojis.get(name);
+  if (cached && Date.now() - cached.at < FRESH) return cached.url;
+  let answer = asking.get(name);
+  if (!answer) {
+    answer = askEmoji(name).finally(() => asking.delete(name));
+    asking.set(name, answer);
+  }
+  return cached ? cached.url : answer;
 }

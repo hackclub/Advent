@@ -1707,6 +1707,17 @@ body.platform-mission {
   margin: calc(6 * var(--u)) 0;
   border-radius: 4px;
 }
+/* Slack emojis (:tada:) in a guide, and in the mission's other texts */
+.mission img.emoji,
+.mission-nav img.emoji {
+  display: inline;
+  width: auto;
+  height: 1.35em;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  vertical-align: -0.3em;
+}
 .guide ul,
 .guide ol { margin: 0 0 calc(14 * var(--u)); padding-left: calc(26 * var(--u)); }
 .guide hr { margin: calc(20 * var(--u)) 0; border: 0; border-top: calc(3 * var(--u)) dotted #e8dcde; }

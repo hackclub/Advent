@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm';
 import Platform from '../../../layouts/Platform.astro';
 import MissionPreview from '../../../components/MissionPreview.astro';
 import { db, missions } from '../../../db';
+import { emojify, emojiText } from '../../../lib/emoji';
 import { guideSections, isLive, previewMission, renderGuide } from '../../../lib/missions';
 import { acceptingSubmissions, hasExtraGrace, missionWindow, windowState } from '../../../lib/schedule';
 import { canSubmit, findSubmission, findTimeWaiver } from '../../../lib/submissions';
@@ -45,11 +46,18 @@ if (versioned && picked !== 'beginner' && picked !== 'expert') {
 }
 const version = versioned && picked === 'expert' ? 'expert' : 'beginner';
 const otherVersion = version === 'expert' ? 'beginner' : 'expert';
-const sections = guideSections(version === 'expert' ? mission.expertGuide : mission.guide);
+// (with Slack emojis, :like_this:, as pictures, here and in the texts below)
+const sections = await Promise.all(
+  guideSections(version === 'expert' ? mission.expertGuide : mission.guide).map(async (section) => ({
+    html: await emojify(section.html),
+    title: await emojiText(section.title),
+    parts: await Promise.all(section.parts.map(async (part) => ({ id: part.id, title: await emojiText(part.title) }))),
+  })),
+);
 // the expert version's own overview text (empty = the same as the beginner one)
 const expertOr = (own: string, shared: string) => (version === 'expert' && own.trim() ? own : shared);
-const description = expertOr(mission.expertDescription, mission.description);
-const expertText = expertOr(mission.expertExpertText, mission.expertText);
+const description = await emojify(renderGuide(expertOr(mission.expertDescription, mission.description)));
+const expertText = await emojify(renderGuide(expertOr(mission.expertExpertText, mission.expertText)));
 const imageUrl = expertOr(mission.expertImageUrl, mission.imageUrl);
 
 // the Submit buttons go to the submit page while you can send your project,
@@ -82,10 +90,13 @@ const countdown =
   : state === 'upcoming' ? { label: 'Opens in', until: window.start.toISOString() }
   : null;
 
-const requirements = expertOr(mission.expertRequirements, mission.requirements)
-  .split('\n')
-  .map((line) => line.replace(/^\s*[-*•]\s*/, '').trim())
-  .filter(Boolean);
+const requirements = await Promise.all(
+  expertOr(mission.expertRequirements, mission.requirements)
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*•]\s*/, '').trim())
+    .filter(Boolean)
+    .map(emojiText),
+);
 
 const author = mission.authorName.replace(/^@/, '').trim();
 const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/users/${mission.authorSlackId.trim()}/r` : null;
@@ -118,11 +129,11 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
       </div>
       {sections.map((section, i) => (
         <div class="nav-section">
-          <a href={`#guide-${i + 1}`} data-go={i + 1}><span class="nav-num">{i + 1}</span><span class="nav-name">{section.title}</span></a>
+          <a href={`#guide-${i + 1}`} data-go={i + 1}><span class="nav-num">{i + 1}</span><span class="nav-name" set:html={section.title} /></a>
           {section.parts.length > 0 && (
             <ul class="nav-parts">
               {section.parts.map((part) => (
-                <li><a href={`#${part.id}`} data-part={part.id}>{part.title}</a></li>
+                <li><a href={`#${part.id}`} data-part={part.id} set:html={part.title} /></li>
               ))}
             </ul>
           )}
@@ -165,7 +176,7 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
         <div class="mission-top">
           <div class="mission-intro">
             <h1>{mission.title}</h1>
-            <div class="mission-description" set:html={renderGuide(description)} />
+            <div class="mission-description" set:html={description} />
           </div>
           {imageUrl && <img class="mission-image" src={imageUrl} alt="">}
         </div>
@@ -179,12 +190,12 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
       <div class="mission-row">
         <div class="mission-expert">
           <h2>{version === 'expert' ? 'Still an expert?' : 'Already an expert?'}</h2>
-          <div set:html={renderGuide(expertText)} />
+          <div set:html={expertText} />
         </div>
         <div class="mission-reqs">
           <h2>Requirements:</h2>
           <ul>
-            {requirements.map((r) => <li>{r}</li>)}
+            {requirements.map((r) => <li set:html={r} />)}
           </ul>
         </div>
         <div class="mission-actions">
@@ -219,10 +230,10 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
         </div>
         <div class="guide-buttons">
           <a class="mission-button outline" href={i === 0 ? '#overview' : `#guide-${i}`} data-go={i}>
-            &lt;- {i === 0 ? 'Overview' : sections[i - 1].title}
+            &lt;- <Fragment set:html={i === 0 ? 'Overview' : sections[i - 1].title} />
           </a>
           {i + 1 < sections.length && (
-            <a class="mission-button" href={`#guide-${i + 2}`} data-go={i + 2}>{sections[i + 1].title} -&gt;</a>
+            <a class="mission-button" href={`#guide-${i + 2}`} data-go={i + 2}><Fragment set:html={sections[i + 1].title} /> -&gt;</a>
           )}
         </div>
       </div>

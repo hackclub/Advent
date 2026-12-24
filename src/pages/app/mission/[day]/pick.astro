@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import Platform from '../../../../layouts/Platform.astro';
 import MissionPreview from '../../../../components/MissionPreview.astro';
 import { db, missions } from '../../../../db';
+import { emojify } from '../../../../lib/emoji';
 import { isLive, previewMission, renderGuide } from '../../../../lib/missions';
 import { missionWindow, windowState } from '../../../../lib/schedule';
 import { findSubmission } from '../../../../lib/submissions';
@@ -30,12 +31,12 @@ if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upco
   return Astro.redirect('/app/');
 }
 
-const cards = (['beginner', 'expert'] as const).map((version) => ({
+const cards = await Promise.all((['beginner', 'expert'] as const).map(async (version) => ({
   href: `/app/mission/${day}/?guide=${version}`,
   name: version === 'expert' ? 'Expert guide' : 'Beginner guide',
   image: version === 'expert' ? mission.expertImage : mission.beginnerImage,
-  blurb: version === 'expert' ? mission.expertBlurb : mission.beginnerBlurb,
-}));
+  blurb: await emojify(renderGuide(version === 'expert' ? mission.expertBlurb : mission.beginnerBlurb)),
+})));
 ---
 <Platform title={`Day ${day}`} mission>
   {preview && <MissionPreview />}
@@ -60,7 +61,7 @@ const cards = (['beginner', 'expert'] as const).map((version) => ({
       {cards.map((card) => (
         <div class="mission-version">
           {card.image && <img class="mission-version-image" src={card.image} alt="" />}
-          <div class="mission-version-text" set:html={renderGuide(card.blurb)} />
+          <div class="mission-version-text" set:html={card.blurb} />
         <a class="mission-button" href={card.href} data-cover>{card.name} -&gt;</a>        </div>
       ))}
     </div>
