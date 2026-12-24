@@ -1870,6 +1870,10 @@ body.platform-prizes .events { visibility: hidden; }
   font-weight: 400;
   line-height: 1.15;
 }
+
+#tier-4 .prize-item:first-child { width: 100%; }
+#tier-4 .prize-item:first-child .prize-pic img { width: calc(380 * var(--u)); }
+
 .prize-desc {
   margin-top: calc(2 * var(--u));
   font-size: max(14px, calc(12.5 * var(--u) + 3px));
@@ -1943,6 +1947,7 @@ body.platform-prizes .events { visibility: hidden; }
   body.platform-prizes .prize-tier { padding-inline: 12px; }
   body.platform-prizes .prize-item { width: 130px; }   /* 2 a row */
   body.platform-prizes .prize-pic img { width: 105px; }
+  body.platform-prizes #tier-4 .prize-item:first-child .prize-pic img { width: 300px; }   /* twice the others */
   body.platform:not(.platform-mission) .progress-card, body.platform:not(.platform-mission) .player, body.platform:not(.platform-mission) .events, body.platform:not(.platform-mission) .profile-wrap {
     width: min(100%, 350px);
     justify-self: center;
