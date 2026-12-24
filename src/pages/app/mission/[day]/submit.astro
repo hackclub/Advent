@@ -816,6 +816,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
 
     // don't send the form without a STEP file, or while one is still uploading
     form.addEventListener('submit', (event) => {
+      if (pond.closest('[data-needs][hidden]')) return; // combo missions: no CAD part
       const entries = pond.currentEntries;
       const names = entries.map((e) => ('file' in e && e.file instanceof File ? e.file.name : e.name) ?? '');
       const uploaded = entries.every((e) => typeof e.state?.value === 'string');
@@ -856,7 +857,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
 
     // "No": don't send the form without the files, or while they upload
     form.addEventListener('submit', (event) => {
-      if (choice() !== 'no') return;
+      if (choice() !== 'no' || box.hidden) return; // (hidden: a combo mission with no CAD part)
       const entries = pond.currentEntries;
       const problem = !entries.length
         ? 'Upload your source files.'
@@ -1110,7 +1111,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
   // Combo missions: the fields follow the project types ticked at the top.
   // A field's data-needs names the types it's for; the rest are hidden and
   // their inputs turned off, so the browser doesn't ask for them (FilePond's
-  // file inputs only lose "required", since turning them off upsets it). The
+  // file boxes only lose "required", since turning them off upsets it). The
   // server asks only for what the ticked types need, whatever's sent.
   function setUpCombo(form: HTMLFormElement) {
     const box = form.querySelector<HTMLElement>('[data-combo-kinds]');
@@ -1128,7 +1129,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
         // only what this turned off is turned back on
         const inputs = part.matches('input, textarea, select, button')
           ? [part as HTMLInputElement]
-          : [...part.querySelectorAll<HTMLInputElement>('input, textarea, select')];
+          : [...part.querySelectorAll<HTMLInputElement>('input, textarea, select, file-pond')];
         for (const el of inputs) {
           if (el.closest('file-pond')) {
             if (!on && el.required) { el.required = false; el.dataset.comboRequired = ''; }
