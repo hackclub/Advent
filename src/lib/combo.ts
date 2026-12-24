@@ -15,15 +15,13 @@
 // rule doesn't apply, since the other parts are tracked on Hackatime.
 
 export const COMBO_KINDS = [
-  { value: 'web', name: 'Web dev', help: 'a repo and a live, deployed site' },
-  { value: 'game', name: 'Game dev', help: 'a repo and your game on itch.io' },
-  { value: 'slackBot', name: 'Slack bot', help: "a repo, your bot's channel and its features" },
-  { value: 'cad', name: 'CAD', help: 'your design on Printables, its files and source' },
-  { value: 'hardware', name: 'Hardware', help: 'a repo with your PCB files' },
-  { value: 'software', name: 'Software', help: 'a repo with setup instructions in its README' },
-] as const;
-export type ComboKindName = (typeof COMBO_KINDS)[number]['value'];
-
+  { value: 'web', name: 'Web dev', help: '' },
+  { value: 'game', name: 'Game dev', help: '' },
+  { value: 'slackBot', name: 'Slack bot', help: '' },
+  { value: 'cad', name: 'CAD', help: '' },
+  { value: 'hardware', name: 'Hardware', help: '' },
+  { value: 'software', name: 'Software', help: '*not a website or Slack bot' },
+] as const;export type ComboKindName = (typeof COMBO_KINDS)[number]['value'];
 export const isComboKind = (v: string): v is ComboKindName => COMBO_KINDS.some((k) => k.value === v);
 
 /** What a combo project with these parts needs. */
