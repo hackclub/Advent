@@ -66,18 +66,12 @@ const countdown = current
     {countdown && (
       <p class="calendar-countdown" data-until={countdown.until} data-day={countdown.day} data-kind={countdown.kind}>{countdown.text} <span>--:--:--</span>!</p>
     )}
-    <!-- the board the boxes sit on: navy wrapping paper (platform.css) with a
-         garland round its edge, made from divider.png. Both pictures here
-         are made by scripts/calendar-board.py. On phones it fades away as the
-         calendar zooms in on today's door -->
-    <div class="calendar-board" aria-hidden="true"></div>
-    <img class="calendar-frame" src="/assets/calendar/calendar_frame.webp" alt="">
+  
     <!-- the window and the art inside it: on phones, the last step of the
          opening run zooms the art in on today's door (script below) -->
     <div class="calendar-window" data-today={current?.day}>
     <div class="calendar-art">
-    <img class="calendar-bg" src="/assets/calendar/calendar_boxes.webp" alt="Advent calendar">
-    <!-- today's door gets class "door-today" (click it to open it). Past days'
+    <img class="calendar-bg" src="/assets/calendar/calendar_background.webp" alt="Advent calendar">    <!-- today's door gets class "door-today" (click it to open it). Past days'
          doors get "door-today door-past": the same door, opened by the script
          below as the page loads (every door starts closed, then the past ones
          open one after another), with moving stripes over it (sending projects is closed): green if
