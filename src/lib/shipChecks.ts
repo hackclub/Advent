@@ -20,10 +20,14 @@ import { channelInfo, channelMembers, slackUser } from './slack';
 // pending: still being worked out (the Slack bot feature check), so the
 // page asks again in a few seconds
 export type CheckStatus = 'pass' | 'warn' | 'fail' | 'pending';
-export type ShipCheck = { key: string; label: string; status: CheckStatus; detail?: string };
+// optional: never stops a submission, even while it's pending
+export type ShipCheck = { key: string; label: string; status: CheckStatus; detail?: string; optional?: boolean };
 
 /** What stops a submission: a failing check, or one that isn't done yet. */
-export const blocking = (checks: ShipCheck[]) => checks.find((c) => c.status === 'fail' || c.status === 'pending') ?? null;
+export const blocking = (checks: ShipCheck[]) => checks.find((c) => !c.optional && (c.status === 'fail' || c.status === 'pending')) ?? null;
+
+/** The same check, as advice: a failure is only a warning. */
+const advisory = (c: ShipCheck): ShipCheck => ({ ...c, status: c.status === 'fail' ? 'warn' : c.status, optional: true });
 
 const UNREACHABLE = 'repo_unreachable';
 
@@ -222,7 +226,8 @@ export async function hardwareChecks(ref: RepoRef): Promise<ShipCheck[]> {
 // (and theirs, or it's a warning); and the feature checker (checker/, its
 // own sandboxed deployment running opencode) agrees the code does 2 things
 // beyond the welcome message they describe. A combo mission's bot can be
-// any bot (anyBot): it needs 2 things, not a welcome.
+// any bot (anyBot): it needs 2 things, not a welcome, and what's checked
+// about the bot (channel, bot, features) only warns: the repo still blocks.
 
 /** The channel ID in a Slack channel link: hackclub.slack.com/archives/C...
  *  (Copy link in Slack) or app.slack.com/client/T.../C... (the address bar) */
@@ -297,7 +302,9 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
       );
     }
   }
-  return { checks, features };
+  // a combo mission's bot checks are optional; the repo's aren't
+  const repoChecks = new Set(['repo', 'readme', UNREACHABLE]);
+  return { checks: input.anyBot ? checks.map((c) => (repoChecks.has(c.key) ? c : advisory(c))) : checks, features };
 }
 
 async function channelChecks(link: string, slackId: string, botLink: string): Promise<ShipCheck[]> {

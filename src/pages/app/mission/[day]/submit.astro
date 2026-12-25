@@ -1301,7 +1301,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
       const botLinkInput = form?.querySelector<HTMLInputElement>('input[name="botLink"]');
       let pollTimer: ReturnType<typeof setTimeout> | undefined;
       let polls = 0;
-      type Check = { label: string; status: keyof typeof icons; detail?: string };
+      type Check = { label: string; status: keyof typeof icons; detail?: string; optional?: boolean };
       const svg = 'http://www.w3.org/2000/svg';
       const drawIcon = (status: keyof typeof icons) => {
         const el = document.createElementNS(svg, 'svg');
@@ -1368,6 +1368,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           const fails = body.checks.filter((c) => c.status === 'fail').length;
           const warns = body.checks.filter((c) => c.status === 'warn').length;
           const pending = body.checks.some((c) => c.status === 'pending');
+          // nothing red, and what's still running can't stop a submission
+          const canSend = !fails && body.checks.every((c) => c.status !== 'pending' || c.optional);
           // still reading their code: ask again in a few seconds (for up to ~3 minutes)
           if (pending && polls < 40) {
             polls++;
@@ -1377,7 +1379,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           // at the top of the form: now this check has the newer answer, so
           // the message goes (or points down here if something still fails)
           const stale = form?.querySelector<HTMLElement>('[data-check-error]');
-          if (stale && !pending) {
+          if (stale && (!pending || canSend)) {
             if (fails) {
               stale.replaceChildren(
                 `Your ${slackBot ? 'bot' : 'repo'} isn't ready to ship yet: `,
@@ -1391,7 +1393,9 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
           status.textContent = pending
             ? polls >= 40
               ? "This is taking a while. Press Check my bot to try again."
-              : 'Still reading your code...'
+              : canSend
+                ? "Still reading your code... you can submit without waiting for it."
+                : 'Still reading your code...'
             : fails
             ? `Fix ${fails === 1 ? 'the red one' : `the ${fails} red ones`} before you submit, then check again.`
             : warns
