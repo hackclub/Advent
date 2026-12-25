@@ -9,7 +9,9 @@ const secret = /** @type {const} */ ({ context: 'server', access: 'secret' });
 // `export const prerender = false` and are rendered by the Node server.
 export default defineConfig({
   site: 'https://advent.hackclub.com',
-  adapter: node({ mode: 'standalone' }),
+  // no request may be bigger than this (the default is 1 GB, enough to run the
+  // server out of memory). The biggest real ones are 50 MB CAD files and tunes
+  adapter: node({ mode: 'standalone', bodySizeLimit: 55 * 1024 * 1024 }),
   trailingSlash: 'ignore',
 
   // The addresses the server may believe it's being visited at. Orchard's proxy

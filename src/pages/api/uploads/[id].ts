@@ -3,6 +3,7 @@
 import type { APIRoute } from 'astro';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, screenshots } from '../../../db';
+import { readBody } from '../../../lib/body';
 import { isAudio, looksLike, maxBytes, NOT_SET_UP, putObject, storageConfigured, uploadKey, type UploadType } from '../../../lib/storage';
 
 export const prerender = false;
@@ -22,11 +23,8 @@ export const PUT: APIRoute = async ({ params, request, locals }) => {
   if (request.headers.get('content-type') !== type) {
     return Response.json({ error: audio ? 'Tunes must be .wav files.' : 'Screenshots must be PNG, JPEG, WebP or GIF.' }, { status: 400 });
   }
-  if (Number(request.headers.get('content-length')) > maxBytes(type)) {
-    return Response.json({ error: tooBig }, { status: 413 });
-  }
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length === 0 || bytes.length > maxBytes(type)) {
+  const bytes = await readBody(request, maxBytes(type));
+  if (!bytes?.length) {
     return Response.json({ error: tooBig }, { status: 413 });
   }
   if (!looksLike(type, bytes)) {

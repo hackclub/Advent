@@ -5,6 +5,7 @@ import { Ari, type AriWebhookEvent } from '@hackclub/ari';
 import { ARI_WEBHOOK_SECRET } from 'astro:env/server';
 import { eq } from 'drizzle-orm';
 import { ariDeliveries, db, submissions } from '../../../db';
+import { readBody } from '../../../lib/body';
 import { queueSubmissionMessage, reviewKind } from '../../../lib/slackMessages';
 import { kickQueue } from '../../../lib/slackQueue';
 
@@ -88,8 +89,16 @@ const handler = ARI_WEBHOOK_SECRET
     })
   : null;
 
-export const POST: APIRoute = ({ request }) =>
-  handler ? handler(request) : new Response('Ari webhooks are not set up', { status: 503 });
+// Anyone can POST here, and the signature can only be checked once the whole
+// body is read, so only this much is. Ari's events are a few KB
+const MAX_BYTES = 1024 * 1024;
+
+export const POST: APIRoute = async ({ request }) => {
+  if (!handler) return new Response('Ari webhooks are not set up', { status: 503 });
+  const body = await readBody(request, MAX_BYTES);
+  if (!body) return Response.json({ error: 'Too big.' }, { status: 413 });
+  return handler(new Request(request.url, { method: 'POST', headers: request.headers, body }));
+};
 
 // Ari only POSTs here. A GET is someone checking the address (a browser, an
 // uptime check, or Ari testing the destination URL): just say it's here.

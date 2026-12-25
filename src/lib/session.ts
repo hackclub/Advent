@@ -12,8 +12,19 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 /** A path on this site to come back to after signing in ("/app/..."), or
  *  null if it isn't one (another site, "//evil.com"...). */
 export function safeReturnTo(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return null;
-  return value.slice(0, 500);
+  if (!value || !value.startsWith('/')) return null;
+  // read it the way a browser will: browsers drop tabs and line breaks and
+  // treat "\" as "/", so "/<tab>/evil.com" goes to evil.com
+  const here = 'http://advent.invalid';
+  let url: URL;
+  try {
+    url = new URL(value.slice(0, 500), here);
+  } catch {
+    return null;
+  }
+  // ("/a/..//evil.com" is on this site, but its path alone is "//evil.com")
+  if (url.origin !== here || url.pathname.startsWith('//')) return null;
+  return url.pathname + url.search + url.hash;
 }
 
 export function randomToken(bytes = 32): string {
