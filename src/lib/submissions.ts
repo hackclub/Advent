@@ -503,7 +503,8 @@ export async function submitMission(
     if (!repo.github) codeUrl = repo.url;
     if (asks.slackBot) {
       // the pre-ship checks the page shows, again, so a failure can't be
-      // skipped (the feature check is usually already done and kept)
+      // skipped (the feature check is usually already done and kept). On
+      // combo missions the bot's own checks only warn, so just the repo blocks
       const result = await slackBotChecks({
         repo,
         channel: channelUrl ?? '',

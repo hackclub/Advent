@@ -1,0 +1,13 @@
+---
+// "MERRY CHRISTMAS!" on two strings of paper flags. Press it to play the
+// full-page message (ChristmasMessage.astro) again.
+//
+// - The landing page (src/pages/index.astro): under the logo.
+// - The calendar (src/pages/app/index.astro): hanging across the top.
+//
+// Its styles, and where it goes on each page, are in src/styles/christmas.css.
+import ChristmasFlags from './ChristmasFlags.astro';
+---
+<button type="button" class="merry" aria-label="Merry Christmas! Play the message again">
+  <ChristmasFlags />
+</button>

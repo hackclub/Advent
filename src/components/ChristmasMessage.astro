@@ -1,0 +1,146 @@
+---
+// The full-page Christmas message. It goes at the very top of <body> (on the
+// landing page and every platform page), so whether to play it is decided
+// before anything is drawn. It plays:
+//
+// - every time at /xmas (src/pages/xmas.astro), over the calendar or, signed
+//   out, the landing page;
+// - by itself the first time the platform is opened on 25 December, by the
+//   visitor's own clock (this browser remembers it);
+// - whenever the garland's pressed (Christmas.astro).
+//
+// While it plays, <html> has class "xmas-on" and the address bar says /xmas.
+// Afterwards it says the address of the page that was behind it.
+//
+// src/scripts/christmas.ts plays it, src/styles/christmas-message.css has its
+// looks. Behind it is the blue strip from the page transition (PageCover.astro),
+// which must come before this; the landing page doesn't have one, so there
+// `cover` adds it.
+import '../styles/page-cover.css';
+import '../styles/christmas-message.css';
+import ChristmasFlags from './ChristmasFlags.astro';
+
+interface Props {
+  /** who the gift tag is for: their Slack username, or "you" */
+  to: string;
+  /** add the blue strip (on pages without PageCover.astro) */
+  cover?: boolean;
+}
+const { to, cover = false } = Astro.props;
+
+// standing in the snow (where: christmas-message.css, in this order)
+const STICKERS = ['tree-720', 'snowman-720', 'present-720', 'cookie-720', 'mint-720', 'prizes/sticker-raccoon', 'bauble-720', 'tree-720'];
+---
+{cover && (
+  <div class="page-cover torn torn-bottom" aria-hidden="true">
+    <section class="top-strip"></section>
+    <div class="torn-line bottom"></div>
+  </div>
+)}
+
+<!-- (nothing in a <template> is shown or downloaded until the script copies
+     it into the page) -->
+<template id="christmas-message">
+  <dialog class="xmas" aria-label="Merry Christmas!">
+    <div class="xmas-moon"></div>
+    <div class="xmas-ground">
+      <svg class="xmas-hill" viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M-20,96 C90,30 250,8 400,52 S650,118 790,100 1010,24 1180,20 1370,48 1460,84 V260 H-20 Z" />
+      </svg>
+      {STICKERS.map((name, i) => <img class={`xmas-sticker xmas-sticker-${i + 1}`} src={`/assets/${name}.webp`} alt="" style={`--i: ${i}`}>)}
+      <svg class="xmas-bank" viewBox="0 0 1440 200" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M-20,70 C70,28 170,34 262,66 S430,104 540,82 700,44 830,60 1000,108 1120,84 1330,20 1460,62 V260 H-20 Z" />
+      </svg>
+    </div>
+    <div class="xmas-words" tabindex="-1" autofocus>
+      <ChristmasFlags />
+      <div class="xmas-tag"><p><b>To: {to}</b>From: everyone at Hack Club</p></div>
+    </div>
+    <img class="xmas-sleigh" src="/assets/sleigh-1600.webp" alt="">
+    <canvas class="xmas-snow" aria-hidden="true"></canvas>
+    <button class="xmas-skip" type="button">Skip</button>
+  </dialog>
+</template>
+
+<!-- is:inline = it runs right here, before the page is drawn, so the
+     page behind the message never flashes up first -->
+<script is:inline>
+  (() => {
+    const root = document.documentElement;
+    const platform = () => document.body.classList.contains('platform');
+    const xmasPage = () => /^\/xmas\/?$/.test(location.pathname);
+    const christmas = () => {
+      const now = new Date();
+      return now.getMonth() === 11 && now.getDate() === 25;
+    };
+
+    // has it played on the platform today? (christmas.ts writes this down.
+    // If this browser can't remember, say yes, or it'd play on every page)
+    const seen = () => {
+      try { return localStorage.getItem('advent-xmas') === new Date().toDateString(); } catch { return true; }
+    };
+
+    // the address bar: /xmas while it's playing, then the page behind it.
+    // (Only what it says changes: nothing's loaded, and there's no extra
+    // step for the back button)
+    let behind = null;
+    const say = (address) => history.replaceState(history.state, '', address);
+
+    // While it's playing, the page behind it waits to start: the platform's
+    // scripts all begin at "astro:page-load", so that's held back until the
+    // message is over. The logo, the cards and the doors come to life then.
+    let held = false;
+    let late;
+    const over = () => {
+      clearTimeout(late);
+      root.classList.remove('xmas-on');
+      if (xmasPage()) say(behind ?? (platform() ? '/app/' : '/'));
+      behind = null;
+      if (!held) return;
+      held = false;
+      document.dispatchEvent(new Event('astro:page-load'));
+    };
+
+    // each time a page is shown: play it by itself?
+    const start = () => {
+      held = false;
+      behind = null;
+      clearTimeout(late);
+      const strip = document.querySelector('.page-cover');
+      if (!strip || !(xmasPage() || (platform() && christmas() && !seen()))) return;
+      root.classList.remove('entering');   // (the landing page's logo is just there, instead of flying in behind it)
+      root.classList.add('xmas-on');
+      strip.classList.add('covered');
+      // start downloading its pictures
+      for (const img of document.querySelector('#christmas-message').content.querySelectorAll('img')) new Image().src = img.getAttribute('src');
+      // christmas.ts takes it from here. If it doesn't, show the page
+      late = setTimeout(() => {
+        document.querySelector('.xmas')?.remove();
+        strip.classList.remove('covered');
+        over();
+      }, 8000);
+    };
+
+    if (!window.xmas) {   // (once: platform pages change without reloading)
+      // christmas.ts says when it begins and ends
+      const playing = () => {
+        clearTimeout(late);
+        if (xmasPage()) return;
+        behind = location.href;
+        say('/xmas');
+      };
+      window.xmas = { over, playing };
+      document.addEventListener('astro:after-swap', start);
+      document.addEventListener('astro:page-load', (event) => {
+        if (!root.classList.contains('xmas-on')) return;
+        event.stopImmediatePropagation();
+        held = true;
+      }, true);
+    }
+    start();
+  })();
+</script>
+
+<script>
+  import '../scripts/christmas';
+</script>

@@ -1,0 +1,324 @@
+/* =====================================================
+   The full-page Christmas message (src/components/ChristmasMessage.astro).
+   src/scripts/christmas.ts plays it: it moves the sleigh and the two words,
+   draws the snow, and adds these classes to .xmas along the way:
+     on       it's begun: the snow rises, the stickers pop up
+     arrived  the words are in place: the stickers cheer, the tag drops
+     leaving  it folds away: everything but the words goes
+   The blue behind it is the page transition's strip (page-cover.css).
+   ===================================================== */
+
+/* ----- the page behind it, while it plays ----- */
+/* the garland waits in its place, unseen, for the big words to land on it */
+.xmas-on .merry { visibility: hidden; }
+.xmas-on .platform .merry {       /* (it isn't pulled up with the strip) */
+  translate: none !important;
+  transition: none !important;
+}
+/* the first load: what comes in one by one (see "logo-entering" in
+   platform.css) stays hidden until the message is over */
+.xmas-on.logo-entering .dash-logo,
+.xmas-on.logo-entering body:not(.platform-mission) :is(.progress-card, .dash-left .player, .menu, .events, .profile-wrap) {
+  animation: none;
+  visibility: hidden;
+}
+/* the landing page has no strip at the top: it comes from above the screen */
+body:not(.platform) .torn.page-cover.dropping { animation-name: cover-drop-from-above; }
+
+/* ----- the message: a see-through layer over everything ----- */
+.xmas {
+  /* sizes: --k is 1% of the screen's height (less on narrow screens), and
+     the words are as big as fits. 1em in a word = one flag's width */
+  --k: min(1vh, 0.62vw);
+  --merry: min(8.2vw, 14.6vh);
+  --christmas: min(6.85vw, 12.2vh);
+  --top: max(7.5vh, 40vh - 24vw); /* how far down the words start (lower in squarer windows) */
+  --sleigh: min(62vw, 110vh);
+
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: none;
+  cursor: pointer;                /* click anywhere to skip to the end */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.xmas::backdrop { background: none; }
+/* tall screens (phones): MERRY much bigger, with more sky above it */
+@media (max-aspect-ratio: 1 / 1) {
+  .xmas {
+    --k: min(1vh, 1.6vw);
+    --merry: min(12.2vw, 9vh);
+    --christmas: min(8.2vw, 7vh);
+    --top: 21vh;
+    --sleigh: 112vw;
+  }
+}
+
+/* what's in front of what */
+.xmas-moon { z-index: 0; }
+.xmas-sleigh.far { z-index: 1; }
+.xmas-ground { z-index: 2; }
+.xmas-words { z-index: 3; }
+.xmas-sleigh { z-index: 4; }
+.xmas-snow { z-index: 5; }
+.xmas-skip { z-index: 6; }
+
+/* ----- the moon: a circle of striped paper, like the flags, with craters ----- */
+.xmas-moon {
+  position: absolute;
+  right: 5vw;
+  top: 5vh;
+  width: calc(27 * var(--k));
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: calc(0.8 * var(--k)) solid #fffdfd;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 36%, #ecd3b0 11%, transparent 11.5%),
+    radial-gradient(circle at 60% 22%, #ecd3b0 5%, transparent 5.5%),
+    radial-gradient(circle at 58% 66%, #ecd3b0 15%, transparent 15.5%),
+    radial-gradient(circle at 25% 70%, #ecd3b0 5%, transparent 5.5%),
+    radial-gradient(circle at 80% 42%, #ecd3b0 6.5%, transparent 7%),
+    repeating-linear-gradient(45deg, #fbeedd 0 calc(1.4 * var(--k)), #f5e3cc calc(1.4 * var(--k)) calc(2.8 * var(--k)));
+  box-shadow: 0 0 calc(14 * var(--k)) calc(2 * var(--k)) rgba(251, 238, 221, 0.35);
+}
+@media (max-aspect-ratio: 1 / 1) { .xmas-moon { right: 8vw; top: 4vh; } }
+
+/* ----- the words (their flags: christmas.css) and the gift tag ----- */
+.xmas-words {
+  --start: -9s;                   /* they come ready unrolled */
+  --each: 0ms;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  outline: none;
+}
+.xmas .merry-word { font-size: var(--merry); will-change: transform; }
+.xmas .merry-word + .merry-word { font-size: var(--christmas); margin-top: -0.95em; }   /* tucked up under MERRY */
+/* the bows stay on the string's ends as it waves about: the script sets how
+   high those are, in em. (inherits: false = only the bows are told, not
+   every flag as well, which is a little quicker.) */
+@property --left-end { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --right-end { syntax: '<number>'; inherits: false; initial-value: 0; }
+.xmas .merry-word::before { --left-end: inherit; translate: 0 calc(var(--left-end) * 1em); }
+.xmas .merry-word::after { --right-end: inherit; translate: 0 calc(var(--right-end) * 1em); }
+
+/* it hangs on a thread from the lowest point of CHRISTMAS!'s string,
+   between the S and the T */
+.xmas-tag {
+  --thread: calc(1.75 * var(--christmas));
+  position: relative;
+  z-index: -1;                    /* the thread goes behind the flags */
+  margin-top: calc(0.4 * var(--christmas));
+  font-size: max(15px, 2.9 * var(--k));
+  filter: drop-shadow(0.1em 0.18em 0 rgba(12, 18, 40, 0.35));
+  transform-origin: 50% calc(-1 * var(--thread));
+}
+.xmas-tag::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 1.5px);
+  bottom: calc(100% - 0.75em);
+  width: 3px;
+  height: calc(var(--thread) + 0.75em);
+  background: repeating-linear-gradient(#fffdfd 0 5px, #c83f34 5px 10px);
+}
+.xmas-tag::after {                /* the hole it's tied through */
+  content: "";
+  position: absolute;
+  left: calc(50% - 0.32em);
+  top: 0.42em;
+  width: 0.64em;
+  height: 0.64em;
+  box-sizing: border-box;
+  border: 0.14em solid #c83f34;
+  border-radius: 50%;
+  background: #12306f;
+}
+/* white paper, with a striped cream front, both cut to the same shape */
+.xmas-tag p,
+.xmas-tag p::before { clip-path: polygon(1.5em 0, calc(100% - 1.5em) 0, 100% 1.5em, 100% 100%, 0 100%, 0 1.5em); }
+.xmas-tag p {
+  position: relative;
+  margin: 0;
+  padding: 1.3em 1.7em 0.75em;
+  background: #fffdfd;
+  text-align: center;
+  font-family: 'Tarif', Georgia, serif;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #7a2320;
+}
+.xmas-tag p::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0.18em;
+  background: repeating-linear-gradient(45deg, #fbeedd 0 0.5em, #f5e3cc 0.5em 1em);
+}
+.xmas-tag b {
+  display: block;
+  max-width: 11em;
+  margin: 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: 1.5em;
+  font-style: normal;
+  color: #c83f34;
+}
+
+/* ----- the sleigh, flying left (the script moves, turns and mirrors it) ----- */
+.xmas-sleigh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sleigh);
+  aspect-ratio: 1600 / 502;
+  transform-origin: 94.5% 50%;    /* where the rope's tied: HITCH in the script */
+  will-change: transform;
+}
+
+.xmas-snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* after the message: the last stars, falling over the page */
+body > .xmas-snow { position: fixed; z-index: 102; }
+
+/* ----- the snowy ground and the stickers standing in it ----- */
+.xmas-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(20 * var(--k));
+}
+.xmas-ground svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  overflow: visible;
+  stroke-width: 3px;
+}
+.xmas-ground path { vector-effect: non-scaling-stroke; }
+.xmas-hill { height: 100%; fill: #d3dcf3; stroke: #a9c0e8; }
+.xmas-bank { height: 68%; fill: #f2f1f8; stroke: #d0cedd; }
+
+.xmas-sticker {
+  position: absolute;
+  width: calc(var(--size) * var(--k));
+  bottom: calc(var(--up, 6) * var(--k));
+  rotate: var(--turn, 0deg);
+  transform-origin: 50% 100%;
+}
+.xmas-sticker-1 { --size: 36; --up: 7; --turn: -4deg; left: -1vw; }
+.xmas-sticker-2 { --size: 27; --up: 5; --turn: -3deg; left: 14.5vw; }
+.xmas-sticker-3 { --size: 18; --up: 4; --turn: -6deg; left: 28vw; }
+.xmas-sticker-4 { --size: 13; --up: 6; --turn: 8deg; left: 38.5vw; }
+.xmas-sticker-5 { --size: 13; --up: 7; --turn: -10deg; right: 37vw; }
+.xmas-sticker-6 { --size: 19; --up: 5; --turn: 4deg; right: 25vw; }
+.xmas-sticker-7 { --size: 17; --up: 5; --turn: 7deg; right: 14vw; }
+.xmas-sticker-8 { --size: 34; --up: 6; --turn: 5deg; right: -2vw; }
+@media (max-aspect-ratio: 1 / 1) {
+  .xmas-ground { height: calc(26 * var(--k)); }
+  .xmas-sticker-1 { --size: 37; --up: 11; left: -13vw; }
+  .xmas-sticker-2 { --size: 25; --up: 10; left: 25vw; }
+  .xmas-sticker-3 { --size: 17; --up: 4; left: 3vw; }
+  .xmas-sticker-5 { --size: 12; --up: 7; right: 33vw; }
+  .xmas-sticker-6 { --size: 22; --up: 9; right: 2vw; }
+  .xmas-sticker-4, .xmas-sticker-7, .xmas-sticker-8 { display: none; }
+}
+
+.xmas-skip {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  font: italic 700 17px 'Tarif', Georgia, serif;
+  color: #5b6fa3;
+  cursor: pointer;
+}
+.xmas-skip:hover { color: #12306f; text-decoration: underline; }
+
+/* =====================================================
+   Moving (what the script doesn't do itself)
+   ===================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  /* waiting to start */
+  .xmas-ground { translate: 0 calc(100% + 34 * var(--k)); }
+  .xmas-moon { opacity: 0; translate: 0 6vh; }
+  .xmas-tag { visibility: hidden; }
+  .xmas-skip { opacity: 0; }
+
+  /* on: the snow comes up, and the stickers pop up out of it */
+  .xmas.on .xmas-ground { translate: none; transition: translate 0.7s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  .xmas.on .xmas-moon { opacity: 1; translate: none; transition: opacity 0.8s ease, translate 1.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  .xmas.on .xmas-skip { opacity: 1; transition: opacity 0.4s ease 0.5s; }
+  .xmas.on .xmas-sticker { animation: xmas-pop 0.55s ease-out calc(0.35s + var(--i) * 80ms) backwards; }
+  @keyframes xmas-pop {
+    from { transform: translateY(115%); }
+    55%  { transform: translateY(-9%) scale(0.95, 1.06); }
+    78%  { transform: translateY(2%) scale(1.04, 0.96); }
+  }
+
+  /* arrived: they jump for joy, one after another */
+  .xmas.arrived .xmas-sticker { animation: xmas-hop 0.5s calc(var(--i) * 60ms) 3; }
+  @keyframes xmas-hop {
+    15% { transform: scale(1.07, 0.9); animation-timing-function: ease-out; }
+    50% { transform: translateY(-16%) scale(0.96, 1.05); animation-timing-function: ease-in; }
+    85% { transform: scale(1.05, 0.94); }
+  }
+  /* and the tag drops out from behind the flags, then swings to rest */
+  .xmas.arrived .xmas-tag {
+    visibility: visible;
+    animation: xmas-drop 0.6s 0.3s backwards, xmas-swing 2.6s ease-in-out 0.45s backwards;
+  }
+  @keyframes xmas-drop {
+    from { translate: 0 calc(-1.6 * var(--christmas)); opacity: 0; animation-timing-function: ease-in; }
+    20%  { opacity: 1; }
+    45%  { translate: 0 0; animation-timing-function: ease-out; }
+    65%  { translate: 0 -0.5em; animation-timing-function: ease-in; }
+  }
+  @keyframes xmas-swing {
+    from { transform: none; }
+    14%  { transform: rotate(6deg); }
+    32%  { transform: rotate(-4.5deg); }
+    50%  { transform: rotate(3deg); }
+    68%  { transform: rotate(-1.8deg); }
+    86%  { transform: rotate(0.8deg); }
+  }
+
+  /* leaving: the snow sinks away and the tag falls (and if it's been
+     skipped, the sleigh fades out wherever it is) */
+  .xmas.leaving .xmas-ground { translate: 0 calc(100% + 34 * var(--k)); transition: translate 0.55s cubic-bezier(0.6, 0, 0.8, 0.4); }
+  .xmas.leaving :is(.xmas-moon, .xmas-skip, .xmas-sleigh) { opacity: 0; transition: opacity 0.25s ease; }
+  .xmas.leaving .xmas-tag { translate: 0 110vh; rotate: 25deg; transition: translate 0.7s cubic-bezier(0.5, 0, 0.9, 0.5), rotate 0.7s ease-in; }
+  .xmas.leaving .xmas-tag::before { opacity: 0; }   /* its thread's been cut */
+}
+/* no animations: it's all just there (and the sleigh is flying by) */
+@media (prefers-reduced-motion: reduce) {
+  .xmas-sleigh { display: none; }
+}

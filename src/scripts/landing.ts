@@ -65,16 +65,6 @@ async function enterLogo() {
   const restore = animateLogo(logo, play, pose, out);
   play(signup, [{opacity:0, transform:'translateY(12px)'}, {opacity:1, transform:'none'}],
     {delay: duration * .48, duration: 290, easing: out, fill:'backwards'});
-  const start = duration * .77;
-  title.querySelectorAll('.tag-line').forEach((line, i) => {
-    play(line, [
-      {opacity:0, transform:'translate(-.35em, .48em) rotate(2deg)'},
-      {opacity:1, transform:'none'}
-    ], {delay: start + i * 95, duration: 315, easing: out, fill:'backwards'});
-  });
-  play(title.querySelector('.big')!, [
-    pose(0,.74,-9,out), pose(.62,1.07,2,'ease-in-out'), pose(1,1,0,'linear')
-  ], {delay: start, duration: 325, fill:'backwards'});
   const finish = () => animations.forEach(animation => animation.finish());
   window.addEventListener('resize', finish);
   signup.addEventListener('focusin', finish);
@@ -88,7 +78,7 @@ async function enterLogo() {
 async function waitForHero() {
   clearTimeout(heroFallback);
   const assets: Promise<unknown>[] = [...hero.querySelectorAll('img')].map(image => image.decode());
-  for (const element of hero.querySelectorAll('.hero-tagline, .signup-bar input, .signup-bar button, .signup-who, .signup-continue')) {
+  for (const element of hero.querySelectorAll('.merry-word, .signup-bar input, .signup-bar button, .signup-who, .signup-continue')) {
     const style = getComputedStyle(element);
     assets.push(document.fonts.load(`${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`));
   }
