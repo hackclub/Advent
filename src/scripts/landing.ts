@@ -88,7 +88,7 @@ async function enterLogo() {
 async function waitForHero() {
   clearTimeout(heroFallback);
   const assets: Promise<unknown>[] = [...hero.querySelectorAll('img')].map(image => image.decode());
-  for (const element of hero.querySelectorAll('.hero-tagline, .signup-bar input, .signup-bar button, .signup-who, .signup-continue')) {
+  for (const element of hero.querySelectorAll('.hero-tagline, .christmas .merry, .signup-bar input, .signup-bar button, .signup-who, .signup-continue')) {
     const style = getComputedStyle(element);
     assets.push(document.fonts.load(`${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`));
   }

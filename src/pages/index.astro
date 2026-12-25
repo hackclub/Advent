@@ -14,6 +14,7 @@ import { isAdminEmail } from '../lib/admin';
 import { addRsvpToAdventChannel } from '../lib/slack';
 import { HCA_ISSUER } from 'astro:env/server';
 import AdventLogo from '../components/AdventLogo.astro';
+import Christmas from '../components/Christmas.astro';
 
 export const prerender = false;
 
@@ -128,6 +129,8 @@ const joined = await joinedCount();
         <button class="gift-touch" type="button" aria-label="Bounce the presents" hidden></button>
       </div>
       <p class="hero-tagline"><span class="tag-line"><span class="big">10</span> days till Xmas,</span><span class="tag-line">&nbsp;&nbsp;&nbsp;10 daily missions!</span></p>
+      <!-- on Christmas Day, instead of the tagline -->
+      <Christmas />
     </div>
 
     <!-- email box. Before the platform opens it saves an RSVP (a POST to this

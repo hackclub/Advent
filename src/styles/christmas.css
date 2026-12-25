@@ -1,0 +1,200 @@
+/* =====================================================
+   Christmas Day: "MERRY CHRISTMAS!" on two strings of paper flags
+   (src/components/Christmas.astro). Only shown while <html> has class
+   "christmas", which is all day on 25 December.
+
+   Everything is sized in em: 1em = one flag's width. To make it bigger or
+   smaller on a page, change its font-size under "Where it goes" below.
+   ===================================================== */
+.merry { display: none; }
+.christmas .merry {
+  display: flex;
+  justify-content: center;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* a word: its string, with the flags placed along it */
+.merry-word {
+  position: relative;
+  flex: none;
+  height: 2.2em;
+}
+
+/* the string: red and white twine */
+.merry-string {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  overflow: visible;
+}
+.merry-string path {
+  fill: none;
+  stroke: #fffdfd;
+  stroke-width: 7;
+}
+.merry-string path + path {
+  stroke: #c83f34;
+  stroke-dasharray: 9 9;
+}
+
+/* a bow on each end of the string (the same one as on the menu). The knot
+   is 52% across the picture and 29% down it, and sits on the string's end. */
+.merry-word::before,
+.merry-word::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 1.7em;
+  height: 1.7em;
+  margin: -0.5em 0 0 -0.88em;
+  transform-origin: 52% 29%;
+  background: url("/assets/bow-240.webp") center / contain no-repeat;
+}
+.merry-word::after { left: 100%; }
+
+/* ----- a flag ----- */
+.merry-flag {
+  --shape: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  position: absolute;          /* where: set on each one, on the string */
+  width: 1em;
+  height: 1.36em;
+  margin-left: -0.5em;
+  transform-origin: 50% 0;     /* it hangs from its top edge */
+  rotate: var(--tilt);
+}
+/* a soft shadow, and the white paper edge */
+.merry-flag::before,
+.merry-flag::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--shape);
+}
+.merry-flag::before { background: rgba(12, 18, 40, 0.35); translate: 0.05em 0.08em; }
+.merry-flag::after { background: #fffdfd; }
+
+/* its striped front, with the letter */
+.merry-flag b {
+  position: absolute;
+  z-index: 1;
+  inset: 0.07em 0.07em 0.1em;
+  display: grid;
+  place-items: center;
+  padding-bottom: 0.16em;
+  clip-path: var(--shape);
+  background: repeating-linear-gradient(45deg, var(--light) 0 0.14em, var(--dark) 0.14em 0.28em);
+  color: var(--ink);
+}
+.merry-red   { --light: #d04b40; --dark: #c83f34; --ink: #fffdfd; }
+.merry-cream { --light: #fbeedd; --dark: #f5e3cc; --ink: #c83f34; }
+.merry-green { --light: #4f7058; --dark: #46644f; --ink: #fffdfd; }
+.merry-gold  { --light: #eec684; --dark: #e6bb75; --ink: #7a2320; }
+
+/* ----- moving: the strings run out from left to right, each flag unrolling
+   as the string reaches it, then they all sway in a light breeze.
+   --i = how many flags come before this one (or this word) ----- */
+@media (prefers-reduced-motion: no-preference) {
+  .merry { --start: 0.6s; --each: 55ms; }
+
+  .merry-string { animation: merry-string calc(var(--letters) * var(--each)) linear calc(var(--start) + var(--i) * var(--each)) backwards; }
+  @keyframes merry-string {
+    from { clip-path: inset(-1em 100% -1em -1em); }
+    to   { clip-path: inset(-1em); }
+  }
+
+  .merry-word::before,
+  .merry-word::after { animation: merry-bow 0.4s ease-out calc(var(--start) + var(--i) * var(--each)) backwards; }
+  .merry-word::after { animation-delay: calc(var(--start) + (var(--i) + var(--letters)) * var(--each)); }
+  @keyframes merry-bow {
+    from { transform: scale(0) rotate(-25deg); }
+    60%  { transform: scale(1.2) rotate(6deg); }
+  }
+
+  .merry-flag {
+    animation:
+      merry-unroll 0.45s ease-out calc(var(--start) + (var(--i) + 1) * var(--each)) backwards,
+      merry-sway 2s ease-in-out calc(var(--i) * -0.35s) infinite alternate;
+  }
+  @keyframes merry-unroll {
+    from { scale: 1 0; }
+    55%  { scale: 1 1.15; }
+    80%  { scale: 1 0.96; }
+  }
+  @keyframes merry-sway {
+    from { transform: rotate(-2.5deg); }
+    to   { transform: rotate(2.5deg); }
+  }
+}
+
+/* =====================================================
+   Where it goes
+   ===================================================== */
+
+/* ----- the landing page: under the logo, instead of the tagline, tied to
+   the dark tree trunk on the left and the Christmas tree on the right.
+   cqw = 1% of the hero's width, like the rest of the hero ----- */
+.christmas .hero-tagline { display: none; }
+.hero .merry {
+  --start: 0.85s;              /* once the logo has flown into place */
+  position: relative;
+  left: 2.4cqw;
+  margin: 0 -20cqw;            /* wider than the logo, the same on both sides */
+  font-size: 2.15cqw;
+}
+.entering .hero .merry { display: none; }   /* the logo's still waiting to start */
+
+/* smaller screens: two rows, with CHRISTMAS! tucked up under MERRY */
+@media (max-width: 1024px) {
+  .hero .merry { flex-direction: column; align-items: center; left: -2cqw; margin-top: -0.5cqw; font-size: 2.8cqw; }
+  .hero .merry-word + .merry-word { margin-top: -1.1em; }
+}
+@media (max-width: 700px) {
+  .hero .merry { left: 0; margin-top: 0; font-size: min(7cqw, 36px); }
+  .christmas .hero { height: calc(clamp(568px, 152vw, 740px) + 48px); }   /* room for it above the sign-up box */
+}
+
+/* ----- the calendar: across the top, over the blue strip ----- */
+.platform .merry {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--banner-h, 0px) + 24 * var(--base));
+  z-index: 5;                  /* over the strip, like the logo */
+  font-size: calc(43 * var(--base));
+}
+
+/* changing page: it goes up out of the way and comes back down with the
+   logo (see "Page transition" in platform.css) */
+@media (min-width: 901px) and (min-height: 541px) {
+  .platform .merry { transition: translate 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  body:has(.page-cover.dropping) .merry {
+    z-index: 101;
+    translate: 0 calc(-100% - 80px);
+    transition: translate 0.25s cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  body:has(.page-cover.covered) .merry,
+  body:has(.page-cover.lifting) .merry {
+    translate: 0 calc(-100% - 80px);
+    transition: none;
+  }
+}
+
+/* phones: two rows, between the menu and the calendar */
+@media (max-width: 900px), (max-height: 540px) {
+  .platform .merry {
+    position: static;
+    order: -1;
+    flex-direction: column;
+    align-items: center;
+    font-size: min(6.9vw, 40px);   /* any bigger and the bows would stick out of the screen */
+  }
+  .platform .merry-word + .merry-word { margin-top: -1.1em; }
+  /* the calendar leaves 44px above it for the countdown: closer when there isn't one */
+  .dash:not(:has(.calendar-countdown)) .merry { margin-bottom: -30px; }
+}

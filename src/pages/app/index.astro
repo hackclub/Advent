@@ -5,6 +5,7 @@
 import { eq } from 'drizzle-orm';
 import Platform from '../../layouts/Platform.astro';
 import AdventLogo from '../../components/AdventLogo.astro';
+import Christmas from '../../components/Christmas.astro';
 import { db, submissions } from '../../db';
 import { allMissions, isLive } from '../../lib/missions';
 import { missionWindow, windowState } from '../../lib/schedule';
@@ -59,6 +60,8 @@ const countdown = current
   <a slot="corner" class="dash-logo" href="/">
     <AdventLogo />
   </a>
+  <!-- on Christmas Day: a string of flags across the top -->
+  <Christmas slot="corner" />
   <!-- ===== CALENDAR ===== -->
   <div class="calendar">
     <!-- the countdown, just above the calendar (kept ticking by the script below).
