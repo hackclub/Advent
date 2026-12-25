@@ -23,6 +23,7 @@ import { slackAvatar, slackUsername } from '../lib/cachet';
 import { ClientRouter } from 'astro:transitions';
 import Player from '../components/Player.astro';
 import PageCover from '../components/PageCover.astro';
+import ChristmasMessage from '../components/ChristmasMessage.astro';
 import { communityEvents, LUMA_URL } from '../lib/luma';
 import { syncClubs } from '../lib/clubs';
 
@@ -50,10 +51,11 @@ function realName(name: string | null) {
 
 // the signed-in user (platform pages always have one: see src/middleware.ts)
 const me = Astro.locals.user!;
+const slackName = me.slackId ? await slackUsername(me.slackId) : null;
 const user = {
   // their Slack username; if they haven't set one, their own name from
   // Hack Club Auth (only they see this block)
-  name: (me.slackId && (await slackUsername(me.slackId))) || realName(me.name) || 'you',
+  name: slackName || realName(me.name) || 'you',
   avatar: me.slackId ? slackAvatar(me.slackId) : '/assets/snowman-240.webp',
 };
 
@@ -119,6 +121,12 @@ const settingsHref = here.startsWith('/app/settings')
   <ClientRouter />
 </head>
 <body class:list={['platform', { 'platform-mission': mission, 'platform-prizes night': current === 'prizes', 'has-fix-banner': returned.length > 0 }]}>
+
+  <!-- the page transition (src/components/PageCover.astro), and the
+       full-page Christmas message in front of it. At the very top, so the
+       page behind the message isn't drawn first -->
+  <PageCover />
+  <ChristmasMessage to={slackName || 'you'} />
 
   <!-- projects sent back for changes: right along the top of every page,
        until they've all been sent again (styles: "Sent back" in platform.css) -->
@@ -324,9 +332,6 @@ const settingsHref = here.startsWith('/app/settings')
     <img src={user.avatar} alt="">
     <span class="corner-note" aria-hidden="true">&#9835;</span>
   </button>
-
-  <!-- the page transition (src/components/PageCover.astro) -->
-  <PageCover />
 
   <!-- the music player's code. Runs once: the player stays as you move between pages -->
   <script>

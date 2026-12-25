@@ -76,8 +76,11 @@ function snowman(signal: AbortSignal) {
     const urgent: string[] = [];
     const chat: string[] = [];
 
-    // all day on 25 December (src/components/Christmas.astro)
-    if (document.documentElement.classList.contains('christmas')) urgent.push('Merry Christmas! I got you some snow.');
+    // all day on 25 December
+    const today = new Date();
+    if (today.getMonth() === 11 && today.getDate() === 25) urgent.push('Merry Christmas! I got you some snow.');
+    // the "MERRY CHRISTMAS!" flags (src/components/Christmas.astro)
+    if (document.querySelector('.merry')) chat.push('Press the flags up there to call the sleigh back!');
 
     const countdown = document.querySelector<HTMLElement>('.calendar-countdown');
     if (countdown) {

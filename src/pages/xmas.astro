@@ -1,0 +1,12 @@
+---
+// advent.hackclub.com/xmas: plays the full-page Christmas message, every time
+// (it goes by the address: see src/components/ChristmasMessage.astro). When
+// it's over you're on the calendar if you're signed in, or the landing page
+// if you're not (or can't get into the platform yet).
+import { platformOpen } from '../lib/settings';
+
+export const prerender = false;
+
+const inside = Astro.locals.user && (Astro.locals.isAdmin || (await platformOpen()));
+return Astro.rewrite(inside ? '/app/' : '/');
+---

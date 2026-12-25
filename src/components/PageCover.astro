@@ -70,6 +70,8 @@ import '../styles/page-cover.css';
   document.addEventListener('astro:page-load', async () => {
     const cover = document.querySelector<HTMLElement>('.page-cover');
     if (!covering || !cover) return;
+    // the Christmas message has been and gone in front of it, and lifted it already
+    if (!cover.classList.contains('covered')) return void (covering = false);
     const pictures = [...document.querySelectorAll('img')].filter((img) => img.getBoundingClientRect().top < innerHeight);
     await Promise.race([
       Promise.all(pictures.map((img) => img.decode().catch(() => {}))),

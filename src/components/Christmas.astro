@@ -1,72 +1,13 @@
 ---
-// "MERRY CHRISTMAS!" on two strings of paper flags, all day on 25 December.
-// It goes by the visitor's own clock, so everyone sees it from midnight to
-// midnight wherever they live. On any other day it isn't shown at all.
+// "MERRY CHRISTMAS!" on two strings of paper flags. Press it to play the
+// full-page message (ChristmasMessage.astro) again.
 //
-// - The landing page (src/pages/index.astro): under the logo, instead of
-//   "10 days till Xmas".
+// - The landing page (src/pages/index.astro): under the logo.
 // - The calendar (src/pages/app/index.astro): hanging across the top.
 //
 // Its styles, and where it goes on each page, are in src/styles/christmas.css.
-import '../styles/christmas.css';
-
-// Sizes are in em: 1em = one flag's width (its font-size, in christmas.css).
-const STEP = 1.16;   // from the middle of one flag to the middle of the next
-const END = 1.1;     // how far the string goes past the first and last flag's middle
-
-const COLOURS = ['red', 'cream', 'green', 'gold'];
-let count = 0;       // flags so far: the next one's colour, and its turn to unroll
-
-// each word hangs on its own string, which sags in the middle (a parabola,
-// `sag` deep). Every flag sits on the string, tilted the way it slopes there.
-const words = [
-  { text: 'MERRY', sag: 0.42 },
-  { text: 'CHRISTMAS!', sag: 0.85 },
-].map(({ text, sag }) => {
-  const letters = [...text];
-  const width = (letters.length - 1) * STEP + 2 * END;
-  return {
-    width,
-    sag,
-    style: `width: ${width.toFixed(3)}em; --i: ${count}; --letters: ${letters.length}`,
-    flags: letters.map((letter, i) => {
-      const x = END + i * STEP;
-      const along = x / width;   // 0 = the string's left end, 1 = its right end
-      return {
-        letter,
-        colour: COLOURS[count % COLOURS.length],
-        style: `--i: ${count++}; left: ${x.toFixed(3)}em; top: ${(4 * sag * along * (1 - along)).toFixed(3)}em; ` +
-          `--tilt: ${(Math.atan(4 * sag * (1 - 2 * along) / width) * 180 / Math.PI).toFixed(2)}deg`,
-      };
-    }),
-  };
-});
+import ChristmasFlags from './ChristmasFlags.astro';
 ---
-<!-- is:inline = it runs right here, before the page is drawn, so the flags
-     (or "10 days till Xmas") never flash up on the wrong day -->
-<script is:inline>
-  (() => {
-    const check = () => {
-      const now = new Date();
-      document.documentElement.classList.toggle('christmas', now.getMonth() === 11 && now.getDate() === 25);
-    };
-    check();
-    if (window.christmasClock) return;   // already going (platform pages change without reloading)
-    window.christmasClock = setInterval(check, 10000);     // for midnight, with the page left open
-    document.addEventListener('astro:after-swap', check);  // changing page resets <html>'s classes
-  })();
-</script>
-
-<div class="merry" role="img" aria-label="Merry Christmas!">
-  {words.map(({ width, sag, style, flags }) => (
-    <span class="merry-word" style={style}>
-      <svg class="merry-string" viewBox={`0 0 ${width * 100} ${sag * 100}`} aria-hidden="true">
-        <path d={`M0,0 Q${width * 50},${sag * 200} ${width * 100},0`} />
-        <path d={`M0,0 Q${width * 50},${sag * 200} ${width * 100},0`} />
-      </svg>
-      {flags.map(({ letter, colour, style }) => (
-        <span class={`merry-flag merry-${colour}`} style={style}><b>{letter}</b></span>
-      ))}
-    </span>
-  ))}
-</div>
+<button type="button" class="merry" aria-label="Merry Christmas! Play the message again">
+  <ChristmasFlags />
+</button>

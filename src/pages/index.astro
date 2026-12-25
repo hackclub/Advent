@@ -12,9 +12,11 @@ import { platformOpen } from '../lib/settings';
 import { addRsvp, cleanEmail, joinedCount } from '../lib/rsvps';
 import { isAdminEmail } from '../lib/admin';
 import { addRsvpToAdventChannel } from '../lib/slack';
+import { slackUsername } from '../lib/cachet';
 import { HCA_ISSUER } from 'astro:env/server';
 import AdventLogo from '../components/AdventLogo.astro';
 import Christmas from '../components/Christmas.astro';
+import ChristmasMessage from '../components/ChristmasMessage.astro';
 
 export const prerender = false;
 
@@ -52,7 +54,11 @@ const user = Astro.locals.user;
 const firstName = user && (open || Astro.locals.isAdmin) ? user.name?.split(' ')[0] || 'you' : null;
 
 // for the speech bubble: how many people have joined so far
-const joined = await joinedCount();
+// (and their Slack username, for the Christmas message's gift tag)
+const [joined, slackName] = await Promise.all([
+  joinedCount(),
+  user?.slackId ? slackUsername(user.slackId) : null,
+]);
 ---
 <!DOCTYPE html>
 <html lang="en">
@@ -82,6 +88,10 @@ const joined = await joinedCount();
   </script>
 </head>
 <body>
+
+  <!-- the full-page Christmas message: when you press the flags under the
+       logo, or come to /xmas signed out -->
+  <ChristmasMessage to={slackName || 'you'} cover />
 
   <!-- ===== HERO =====
        data-depth  = mouse parallax: max pixels the layer moves.
@@ -122,14 +132,12 @@ const joined = await joinedCount();
       <span class="pfp-text">Get your pfp<br>&nbsp;&nbsp;&nbsp;&nbsp;overlay <span class="pfp-here">here</span>!</span>
     </a>
 
-    <!-- logo + tagline -->
+    <!-- logo + "MERRY CHRISTMAS!" -->
     <div class="hero-title">
       <div class="hero-logo">
         <AdventLogo />
         <button class="gift-touch" type="button" aria-label="Bounce the presents" hidden></button>
       </div>
-      <p class="hero-tagline"><span class="tag-line"><span class="big">10</span> days till Xmas,</span><span class="tag-line">&nbsp;&nbsp;&nbsp;10 daily missions!</span></p>
-      <!-- on Christmas Day, instead of the tagline -->
       <Christmas />
     </div>
 

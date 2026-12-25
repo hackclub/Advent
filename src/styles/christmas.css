@@ -1,26 +1,33 @@
 /* =====================================================
-   Christmas Day: "MERRY CHRISTMAS!" on two strings of paper flags
-   (src/components/Christmas.astro). Only shown while <html> has class
-   "christmas", which is all day on 25 December.
+   "MERRY CHRISTMAS!" on two strings of paper flags
+   (src/components/Christmas.astro). It's a button: pressing it plays the
+   full-page message (christmas-message.css), whose big flags are these
+   ones too.
 
    Everything is sized in em: 1em = one flag's width. To make it bigger or
    smaller on a page, change its font-size under "Where it goes" below.
    ===================================================== */
-.merry { display: none; }
-.christmas .merry {
+.merry {
   display: flex;
-  justify-content: center;
-  font-family: 'Tropikal', 'Tarif', Georgia, serif;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
+  width: max-content;          /* just the flags, not the space beside them */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
 }
+.merry:focus-visible { outline: 3px solid #ffd34f; outline-offset: 2px; border-radius: 6px; }
 
 /* a word: its string, with the flags placed along it */
 .merry-word {
   position: relative;
   flex: none;
   height: 2.2em;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-weight: 700;
+  line-height: 1;
 }
 
 /* the string: red and white twine */
@@ -130,33 +137,41 @@
     from { transform: rotate(-2.5deg); }
     to   { transform: rotate(2.5deg); }
   }
+
+  /* pointing at it: a gust of wind runs along the flags */
+  .merry:hover .merry-flag b,
+  .merry:hover .merry-flag::before,
+  .merry:hover .merry-flag::after { animation: merry-gust 0.7s ease-in-out calc(var(--i) * 35ms); }
+  .merry-flag b, .merry-flag::before, .merry-flag::after { transform-origin: 50% 0; }
+  @keyframes merry-gust {
+    30% { transform: rotate(-9deg); }
+    65% { transform: rotate(6deg); }
+  }
 }
 
 /* =====================================================
    Where it goes
    ===================================================== */
 
-/* ----- the landing page: under the logo, instead of the tagline, tied to
+/* ----- the landing page: under the logo, tied to
    the dark tree trunk on the left and the Christmas tree on the right.
    cqw = 1% of the hero's width, like the rest of the hero ----- */
-.christmas .hero-tagline { display: none; }
 .hero .merry {
   --start: 0.85s;              /* once the logo has flown into place */
   position: relative;
-  left: 2.4cqw;
-  margin: 0 -20cqw;            /* wider than the logo, the same on both sides */
+  left: calc(50% + 2.4cqw);    /* wider than the logo, and nearly in line with its middle */
+  translate: -50% 0;
   font-size: 2.15cqw;
 }
 .entering .hero .merry { display: none; }   /* the logo's still waiting to start */
 
 /* smaller screens: two rows, with CHRISTMAS! tucked up under MERRY */
 @media (max-width: 1024px) {
-  .hero .merry { flex-direction: column; align-items: center; left: -2cqw; margin-top: -0.5cqw; font-size: 2.8cqw; }
+  .hero .merry { flex-direction: column; align-items: center; left: calc(50% - 2cqw); margin-top: -0.5cqw; font-size: 2.8cqw; }
   .hero .merry-word + .merry-word { margin-top: -1.1em; }
 }
 @media (max-width: 700px) {
-  .hero .merry { left: 0; margin-top: 0; font-size: min(7cqw, 36px); }
-  .christmas .hero { height: calc(clamp(568px, 152vw, 740px) + 48px); }   /* room for it above the sign-up box */
+  .hero .merry { left: 50%; margin-top: 0; font-size: min(7cqw, 36px); }
 }
 
 /* ----- the calendar: across the top, over the blue strip ----- */
@@ -164,6 +179,7 @@
   position: absolute;
   left: 0;
   right: 0;
+  margin: 0 auto;
   top: calc(var(--banner-h, 0px) + 24 * var(--base));
   z-index: 5;                  /* over the strip, like the logo */
   font-size: calc(43 * var(--base));
