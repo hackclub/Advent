@@ -74,6 +74,7 @@ const DELAYED_MINUTES: Record<string, number> = {
  *  usual time (Day 6 got 1.5 more hours, until 1:30am ET, when Day 7 opens). */
 const EXTENDED_MINUTES: Record<string, number> = {
   '2026-12-20': 90,
+  '2026-12-24': 60,   // Day 10: one more hour, until 1am ET
 };
 
 /** A mission's 24 hours: midnight to midnight ET on its date (moved later
