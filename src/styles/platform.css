@@ -2635,6 +2635,7 @@ body:has(.closed-banner) { --banner: 42px; padding-top: var(--banner); }
 }
 
 .closed-banner a:hover { text-decoration: none; }
+.bonus-banner { background: #587547; }   /* the bonus day (BonusBanner.astro): green, open again */
 .closed-banner a { color: inherit; text-decoration: underline; }
 .platform-mission:has(.closed-banner) .dash-left { top: calc(32 * var(--u) + var(--banner)); }   /* the pinned navigation stays under it */
 @media (max-width: 1100px) {

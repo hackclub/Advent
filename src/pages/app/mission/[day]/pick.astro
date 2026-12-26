@@ -11,6 +11,7 @@ import { db, missions } from '../../../../db';
 import { emojify } from '../../../../lib/emoji';
 import { isLive, previewMission, renderGuide } from '../../../../lib/missions';
 import { shipWindow, windowState } from '../../../../lib/schedule';
+import BonusBanner from '../../../../components/BonusBanner.astro';
 import { findSubmission } from '../../../../lib/submissions';
 
 export const prerender = false;
@@ -25,7 +26,8 @@ if (!mission.expertGuide.trim()) return Astro.redirect(`/app/mission/${day}/`);
 
 // the same rules as the mission page: hidden until it opens (admins can
 // always look), and people who sent a project can come back to it
-const state = windowState(shipWindow(mission.date));
+const window = shipWindow(mission.date);
+const state = windowState(window);
 const submission = await findSubmission(user.id, day);
 if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upcoming')) {
   return Astro.redirect('/app/');
@@ -45,6 +47,7 @@ const cards = await Promise.all((['beginner', 'expert'] as const).map(async (ver
       <span>Submissions for Day {day} of Advent are closed! <a href="/app/" data-cover>Return to the calendar</a> to view today's mission.</span>
     </p>
   )}
+  {window.bonus && state === 'open' && <BonusBanner day={day} until={window.end} />}
 
   <Fragment slot="left">
     <a class="mission-back" href="/app/" data-cover>&lt; Back to Calendar</a>

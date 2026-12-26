@@ -1,0 +1,40 @@
+---
+// The bonus day's banner, right across the top of a mission's pages (where
+// the "closed" banner goes on past days): every earlier mission is open
+// again (src/lib/schedule.ts, shipWindow). Its layout is the closed
+// banner's (platform.css), in green. The time left keeps counting down
+// while the page is open.
+interface Props {
+  day: number;
+  /** when the bonus day ends */
+  until: Date;
+}
+const { day, until } = Astro.props;
+
+// "23 hours", "1 hour", "45 minutes"
+const left = (ms: number) => {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'}`;
+};
+---
+<p class="closed-banner bonus-banner" data-until={until.toISOString()}>
+  <span>BONUS DAY! Submissions for Day {day} of Advent are open for the next <span data-bonus-left>{left(until.getTime() - Date.now())}</span>!</span>
+</p>
+<script is:inline>
+  (() => {
+    clearInterval(window.bonusBannerTimer);
+    const tick = () => {
+      const banner = document.querySelector('.bonus-banner');
+      if (!banner) return clearInterval(window.bonusBannerTimer);
+      const ms = new Date(banner.dataset.until).getTime() - Date.now();
+      const minutes = Math.max(1, Math.ceil(ms / 60000));
+      const hours = Math.ceil(minutes / 60);
+      banner.querySelector('[data-bonus-left]').textContent = minutes < 60
+        ? `${minutes} minute${minutes === 1 ? '' : 's'}`
+        : `${hours} hour${hours === 1 ? '' : 's'}`;
+    };
+    window.bonusBannerTimer = setInterval(tick, 30000);
+  })();
+</script>

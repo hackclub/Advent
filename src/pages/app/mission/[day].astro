@@ -15,6 +15,7 @@ import { db, missions } from '../../../db';
 import { emojify, emojiText } from '../../../lib/emoji';
 import { guideSections, isLive, previewMission, renderGuide } from '../../../lib/missions';
 import { acceptingSubmissions, hasExtraGrace, shipWindow, windowState } from '../../../lib/schedule';
+import BonusBanner from '../../../components/BonusBanner.astro';
 import { canSubmit, findSubmission, findTimeWaiver } from '../../../lib/submissions';
 
 export const prerender = false;
@@ -104,12 +105,14 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
 ---
 <Platform title={`Day ${day}`} mission>
   {preview && <MissionPreview />}
-  <!-- past days: a banner right across the top of the screen -->
+  <!-- past days: a banner right across the top of the screen (on the
+       bonus day, a green one: it's open again) -->
   {state === 'closed' && (
     <p class="closed-banner">
       <span>Submissions for Day {day} of Advent are closed! <a href="/app/" data-cover>Return to the calendar</a> to view today's mission.</span>
     </p>
   )}
+  {window.bonus && state === 'open' && <BonusBanner day={day} until={window.end} />}
   <!-- ===== LEFT: back to the calendar + this mission's navigation ===== -->
   <Fragment slot="left">
     <a class="mission-back" href="/app/" data-cover>&lt; Back to Calendar</a>
@@ -161,9 +164,10 @@ const authorPhoto = mission.authorSlackId.trim() ? `https://cachet.dunkirk.sh/us
           : mission.held && <span class="mission-note">On hold: only admins can see this until it's released</span>}
       </div>
 
-      <!-- today's mission (shipping open right now): a candy-cane border, with
-           "Today's mission" on its bottom edge (platform.css, .mission-card-today) -->
-      <div class={`mission-card${state === 'open' ? ' mission-card-today' : ''}`}>
+      <!-- today's mission (shipping open right now, not on the bonus day): a
+           candy-cane border, with "Today's mission" on its bottom edge
+           (platform.css, .mission-card-today) -->
+      <div class={`mission-card${state === 'open' && !window.bonus ? ' mission-card-today' : ''}`}>
         {fixing && (
           <div class="fix-callout">
             <svg class="fix-callout-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
