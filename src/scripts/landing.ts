@@ -291,6 +291,8 @@ edgeWobble([...document.querySelectorAll<SVGPathElement>('.puddle-svg path')]);
 itemJiggle([...document.querySelectorAll<HTMLElement>('.pool-item')]);
 const pool = document.querySelector<HTMLElement>('.pool-items');
 if (pool) touchPop(pool, '.pool-item');
+const stickers = document.querySelector<HTMLElement>('.bonus-stickers');
+if (stickers) touchPop(stickers, '.pool-item');
 
 // =====================================================
 // Snow: a subtle snowfall over the hero

@@ -1412,9 +1412,9 @@ h1, h2, h3 {
 
 /* The little pop: on hover with a mouse, or under a finger dragged across the collage. */
 @media (hover: hover) {
-  .pool-item:hover { scale: calc(var(--grow, 1) * 1.15); z-index: 2; }
+  .pool-item:hover { scale: calc(var(--grow, 1) * 1.07); z-index: 2; }
 }
-.pool-item.is-touched { scale: calc(var(--grow, 1) * 1.15); z-index: 2; }
+.pool-item.is-touched { scale: calc(var(--grow, 1) * 1.07); z-index: 2; }
 .pool-items {
   -webkit-touch-callout: none;  /* no "save image" sheet on long press */
   -webkit-user-select: none;
@@ -1448,6 +1448,10 @@ h1, h2, h3 {
 .puddle-small .pool-item {
   margin: 0 auto;
 }
+
+/* the four stickers on the small blob (index.astro places each one) */
+.bonus-stickers { position: absolute; inset: 0; }
+.puddle-small .bonus-sticker { position: absolute; margin: 0; max-width: none; }
 
 /* curved text (SVG). Font sizes are in the SVG's own units */
 .curved {
