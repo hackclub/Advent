@@ -676,12 +676,14 @@ export async function submitMission(
     }
   }
   const needed = minMinutes(mission);
+  // (on the bonus day, all the time since it started counts)
+  const today = 'bonus' in window && window.bonus ? 'since 15 December' : 'today';
   if (!skipTime && seconds < needed * 60) {
     return {
       ok: false,
       error: asks.lapse
-        ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ' recorded today'}: you need at least ${needed} minutes.`
-        : `Hackatime shows ${formatDuration(seconds)} in those projects today${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${needed} minutes.`,
+        ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ` recorded ${today}`}: you need at least ${needed} minutes.`
+        : `Hackatime shows ${formatDuration(seconds)} in those projects ${today}${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${needed} minutes.`,
     };
   }
 
