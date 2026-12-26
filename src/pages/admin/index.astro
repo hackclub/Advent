@@ -38,6 +38,8 @@ const next = withWindow.find(({ m, w }) => isLive(m) && windowState(w, now) === 
 const liveStats = live ? byDay.get(live.m.day) : undefined;
 
 const maxDay = Math.max(1, ...[...byDay.values()].map((d) => d.total));
+// sent on the bonus day, across all missions
+const bonusTotal = [...byDay.values()].reduce((sum, d) => sum + d.bonus, 0);
 const maxHour = Math.max(1, ...hours.map((h) => h.count));
 const hourLabel = (d: Date) =>
   new Intl.DateTimeFormat('en-US', { timeZone: MISSION_TIME_ZONE, hour: 'numeric' }).format(d);
@@ -108,13 +110,14 @@ const stuck = await db
     <a class="card stat" href="/admin/submissions/?status=approved"><span class="label">Approved</span><span class="value">{statusCounts.approved}</span><span class="sub">{statusCounts.changes} changes asked · {statusCounts.rejected} rejected</span></a>
     <a class:list={['card', 'stat', { warn: total.unsent }]} href="/admin/submissions/?status=ari"><span class="label">Not in Ari</span><span class="value">{total.unsent}</span><span class="sub">{total.unsent ? 'need sending' : 'all sent'}</span></a>
     <div class="card stat"><span class="label">People</span><span class="value">{total.users}</span><span class="sub">signed in · {joined} joined</span></div>
+    {bonusTotal > 0 && <div class="card stat"><span class="label">Bonus day</span><span class="value">{bonusTotal}</span><span class="sub">submissions on the bonus day</span></div>}
     <div class="card stat"><span class="label">Hackatime</span><span class="value">{Math.round(total.hackatimeSeconds / 3600)}h</span><span class="sub">logged in submissions</span></div>
   </div>
 
   <div class="grid halves">
     <section class="card">
       <div class="card-head"><h2>Submissions per day</h2><a href="/admin/missions/">Missions</a></div>
-      <div class="bars">
+      <div class:list={['bars', { 'with-bonus': bonusTotal > 0 }]}>
         {missions.map((m) => {
           const d = byDay.get(m.day);
           return (
@@ -126,6 +129,7 @@ const stuck = await db
                 ))}
               </span>
               <span class="num">{d?.total ?? 0}</span>
+              {bonusTotal > 0 && <span class="bonus-n" title="Sent on the bonus day">{d?.bonus ? `${d.bonus} bonus` : ''}</span>}
             </a>
           );
         })}

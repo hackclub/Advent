@@ -146,7 +146,9 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .pill.closed, .pill.draft { background: #eee3d6; color: var(--grey); }
 .pill.held { background: #fbefd6; color: var(--amber); }
 .pill.plain::before { display: none; }
+.pill.bonus-day { background: #e2f0da; color: var(--green); }   /* sent on the bonus day */
 .tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; font-weight: 700; background: #f2e2cc; color: var(--soft); vertical-align: middle; }
+.tag.bonus-day { background: #e2f0da; color: var(--green); white-space: nowrap; }   /* sent on the bonus day */
 
 .links { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 
@@ -173,6 +175,9 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .bar-row { display: grid; grid-template-columns: 64px 1fr 48px; gap: 10px; align-items: center; font-size: 14px; text-decoration: none; color: inherit; }
 .bar-row:hover .bar-track { outline: 2px solid var(--line-strong); }
 .bar-row .num { text-align: right; font-weight: 700; }
+/* the bonus day's count beside each mission's (dashboard) */
+.bars.with-bonus .bar-row { grid-template-columns: 64px 1fr 48px 76px; }
+.bar-row .bonus-n { font-size: 13px; font-weight: 700; color: var(--green); }
 .bar-track { display: flex; height: 18px; border-radius: 5px; overflow: hidden; background: #f1e4d3; }
 .bar-track span { display: block; height: 100%; }
 .seg-in_review { background: #6f95d6; }

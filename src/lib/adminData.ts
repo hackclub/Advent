@@ -3,7 +3,7 @@
 import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db, submissions, users, type Submission } from '../db';
 import { sendToAri } from './ari';
-import { MISSION_TIME_ZONE } from './schedule';
+import { bonusWindow, MISSION_TIME_ZONE } from './schedule';
 
 export type Status = Submission['status'];
 export const STATUSES: Status[] = ['in_review', 'changes', 'approved', 'rejected'];
@@ -139,6 +139,8 @@ export interface DayStats {
   byStatus: Record<Status, number>;
   medianSeconds: number;
   withFeedback: number;
+  /** how many were sent on the bonus day (sentOnBonusDay in schedule.ts) */
+  bonus: number;
 }
 
 /** Submissions per mission, split by status, with the median Hackatime. */
@@ -153,6 +155,7 @@ export async function statsByDay(): Promise<Map<number, DayStats>> {
       rejected: sql<number>`count(*) filter (where ${submissions.status} = 'rejected')`.mapWith(Number),
       median: sql<number>`coalesce(percentile_cont(0.5) within group (order by ${submissions.hackatimeSeconds}), 0)`.mapWith(Number),
       withFeedback: sql<number>`count(*) filter (where coalesce(${submissions.guideFeedback}, '') <> '')`.mapWith(Number),
+      bonus: sql<number>`count(*) filter (where ${submissions.windowEnd} > ${bonusWindow().start.toISOString()}::timestamptz)`.mapWith(Number),
     })
     .from(submissions)
     .groupBy(submissions.day);
@@ -165,6 +168,7 @@ export async function statsByDay(): Promise<Map<number, DayStats>> {
         byStatus: { in_review: r.in_review, changes: r.changes, approved: r.approved, rejected: r.rejected },
         medianSeconds: Math.round(r.median),
         withFeedback: r.withFeedback,
+        bonus: r.bonus,
       },
     ]),
   );

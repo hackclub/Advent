@@ -116,6 +116,11 @@ export function shipWindow(isoDate: string, now = new Date()): MissionWindow & {
   return { ...missionWindow(isoDate), bonus: false };
 }
 
+/** Whether a submission was sent on the bonus day: its time runs to the
+ *  bonus day's end (a mission's own day always ends before it starts). A
+ *  submission sent back for changes and sent again keeps its own day. */
+export const sentOnBonusDay = (s: { windowEnd: Date }) => s.windowEnd > bonusWindow().start;
+
 export type WindowState = 'upcoming' | 'open' | 'closed';
 
 /** Sending a project still works this long after a mission closes, for

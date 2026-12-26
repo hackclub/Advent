@@ -1,6 +1,7 @@
 ---
 // Every submission, filtered by status, day and a search, 50 to a page.
 // The same filters download as a CSV (/admin/submissions.csv).
+import { sentOnBonusDay } from '../../../lib/schedule';
 import Admin from '../../../layouts/Admin.astro';
 import AriAction from '../../../components/AriAction.astro';
 import { allMissions } from '../../../lib/missions';
@@ -82,6 +83,7 @@ const now = Date.now();
                 <td>
                   <a href={filterHref(base, f, { day: s.day })}>Day {s.day}</a>
                   <div class="muted">{titles.get(s.day)}</div>
+                  {sentOnBonusDay(s) && <span class="tag bonus-day">Bonus day</span>}
                 </td>
                 <td>
                   <div class="links">

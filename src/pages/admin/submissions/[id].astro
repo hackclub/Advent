@@ -1,6 +1,7 @@
 ---
 // One submission in full: the screenshot, what they wrote, their links and
 // Hackatime, the review, CAD files, and the rest of what they've sent.
+import { sentOnBonusDay } from '../../../lib/schedule';
 import { asc, eq } from 'drizzle-orm';
 import { comboLabel } from '../../../lib/combo';
 import Admin from '../../../layouts/Admin.astro';
@@ -54,6 +55,7 @@ const ariHref = s.ariId ? ariUrl(s.ariId) : null;
   <Fragment slot="actions">
     {u.slackId && <a class="button ghost" href={`/admin/slack/?to=${u.slackId}`}>Message on Slack</a>}
     {ariHref && <a class="button" href={ariHref} target="_blank" rel="noopener">Open in Ari</a>}
+    {sentOnBonusDay(s) && <span class="pill bonus-day" style="align-self:center">Bonus day</span>}
     <span class={`pill ${s.status}`} style="align-self:center">{STATUS_LABEL[s.status]}</span>
   </Fragment>
 
