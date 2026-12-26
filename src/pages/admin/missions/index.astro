@@ -35,6 +35,7 @@ const published = missions.filter((m) => m.published).length;
                 <span><strong>{d.byStatus.approved}</strong>approved</span>
                 <span><strong>{formatDuration(d.medianSeconds)}</strong>median time</span>
               </div>
+              {d.bonus > 0 && <span class="bonus-count">{d.bonus} sent on the bonus day</span>}
               <div class="bar-track" title={STATUSES.map((st) => `${STATUS_LABEL[st]}: ${d.byStatus[st]}`).join(' · ')}>
                 {STATUSES.map((st) => d.byStatus[st] > 0 && <span class={`seg-${st}`} style={`width:${(d.byStatus[st] / d.total) * 100}%`}></span>)}
               </div>

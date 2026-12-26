@@ -105,12 +105,11 @@ const stuck = await db
   </div>
 
   <div class="grid stats">
-    <a class="card stat" href="/admin/submissions/"><span class="label">Submissions</span><span class="value">{total.submissions}</span><span class="sub">{total.last24h} in the last day</span></a>
+    <a class="card stat" href="/admin/submissions/"><span class="label">Submissions</span><span class="value">{total.submissions}</span><span class="sub">{total.last24h} in the last day{bonusTotal > 0 && ` · ${bonusTotal} on the bonus day`}</span></a>
     <a class="card stat" href="/admin/submissions/?status=in_review"><span class="label">In review</span><span class="value">{statusCounts.in_review}</span><span class="sub">waiting on Ari</span></a>
     <a class="card stat" href="/admin/submissions/?status=approved"><span class="label">Approved</span><span class="value">{statusCounts.approved}</span><span class="sub">{statusCounts.changes} changes asked · {statusCounts.rejected} rejected</span></a>
     <a class:list={['card', 'stat', { warn: total.unsent }]} href="/admin/submissions/?status=ari"><span class="label">Not in Ari</span><span class="value">{total.unsent}</span><span class="sub">{total.unsent ? 'need sending' : 'all sent'}</span></a>
     <div class="card stat"><span class="label">People</span><span class="value">{total.users}</span><span class="sub">signed in · {joined} joined</span></div>
-    {bonusTotal > 0 && <div class="card stat"><span class="label">Bonus day</span><span class="value">{bonusTotal}</span><span class="sub">submissions on the bonus day</span></div>}
     <div class="card stat"><span class="label">Hackatime</span><span class="value">{Math.round(total.hackatimeSeconds / 3600)}h</span><span class="sub">logged in submissions</span></div>
   </div>
 

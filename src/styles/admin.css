@@ -148,7 +148,10 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .pill.plain::before { display: none; }
 .pill.bonus-day { background: #e2f0da; color: var(--green); }   /* sent on the bonus day */
 .tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; font-weight: 700; background: #f2e2cc; color: var(--soft); vertical-align: middle; }
-.tag.bonus-day { background: #e2f0da; color: var(--green); white-space: nowrap; }   /* sent on the bonus day */
+/* sent on the bonus day. (position: static: the landing page's style.css
+   has its own .tag, placed absolutely, which would let it spill over the
+   row below) */
+.tag.bonus-day { position: static; display: inline-block; margin-top: 4px; padding: 1px 7px; font-size: 12px; line-height: 1.4; background: #e2f0da; color: var(--green); white-space: nowrap; }
 
 .links { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
 
@@ -261,6 +264,7 @@ a.stat:hover { border-color: var(--line-strong); background: #fff; }
 .mission .numbers { display: flex; gap: 18px; font-size: 14px; color: var(--soft); }
 .mission .numbers strong { display: block; font-size: 20px; color: var(--ink); font-family: 'Tropikal', 'Tarif', Georgia, serif; }
 .mission .bar-track { height: 8px; }
+.mission .bonus-count { font-size: 14px; font-weight: 700; color: var(--green); }   /* sent on the bonus day */
 .mission.is-open, .today.is-open { border-color: #b9d9a8; box-shadow: 0 0 0 3px #e2f0da; }
 
 /* ---------- feedback ---------- */
