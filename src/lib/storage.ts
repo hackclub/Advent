@@ -17,7 +17,7 @@ import {
   S3_REGION,
   S3_SECRET_ACCESS_KEY,
 } from 'astro:env/server';
-import { and, eq, isNotNull, or } from 'drizzle-orm';
+import { and, count, eq, gt, isNotNull, like, notLike, or, sql } from 'drizzle-orm';
 import { db, screenshots } from '../db';
 import { randomToken } from './session';
 
@@ -83,11 +83,36 @@ export const uploadKey = (id: string, type: UploadType) =>
   `${isAudio(type) ? 'audio' : 'screenshots'}/${id}.${UPLOAD_TYPES[type]}`;
 export const screenshotKey = uploadKey;
 
+// how many each person can upload in 24 hours, so nobody can fill the bucket.
+// The most a participant really sent was 11 pictures and 2 tunes
+export const DAILY_IMAGES = 40;
+export const DAILY_AUDIO = 10;
+
 /** Where the browser PUTs the file (a picture or a tune), and where it'll be
- *  public after. origin: the address this site is being visited at. */
-export async function startUpload(userId: string, type: UploadType, origin: string) {
+ *  public after, or null if they've uploaded too many today. origin: the
+ *  address this site is being visited at. unlimited: for admins. */
+export async function startUpload(userId: string, type: UploadType, origin: string, unlimited = false) {
   const id = randomToken(12);
-  await db.insert(screenshots).values({ id, userId, type });
+  const started = await db.transaction(async (tx) => {
+    if (!unlimited) {
+      // one at a time per person, so many at once can't slip past the count
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`upload:${userId}`}, 0))`);
+      const [{ n }] = await tx
+        .select({ n: count() })
+        .from(screenshots)
+        .where(
+          and(
+            eq(screenshots.userId, userId),
+            isAudio(type) ? like(screenshots.type, 'audio/%') : notLike(screenshots.type, 'audio/%'),
+            gt(screenshots.createdAt, sql`now() - interval '24 hours'`),
+          ),
+        );
+      if (n >= (isAudio(type) ? DAILY_AUDIO : DAILY_IMAGES)) return false;
+    }
+    await tx.insert(screenshots).values({ id, userId, type });
+    return true;
+  });
+  if (!started) return null;
   return { uploadUrl: `/api/uploads/${id}`, publicUrl: `${origin}/uploads/${id}.${UPLOAD_TYPES[type]}` };
 }
 

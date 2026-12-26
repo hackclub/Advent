@@ -511,6 +511,7 @@ export async function submitMission(
         features: botFeatures,
         botLink,
         slackId: user.slackId!,
+        userId: user.id,
         waitMs: 25_000,
         anyBot: asks.combo,   // a combo mission's bot can be any bot
       });

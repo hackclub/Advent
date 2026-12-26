@@ -411,9 +411,35 @@ const cache = new Map(); // "<commit>:<hash of the description>" -> result
 const inFlight = new Map();
 const CACHE_FOR = 6 * 60 * 60_000;
 
+// Running the model costs money, so each person gets this many checks in 24
+// hours (the most anyone really used was about 6). Only checks that get as far
+// as the model count: kept answers, waiting for one, and repos git can't open
+// (GitHub is slow when everyone submits at once) are free. Past the limit they
+// can still submit: reviewers look for the features instead.
+const CHECKS_PER_PERSON = 20;
+const CHECKS_PER = 24 * 60 * 60_000;
+const spent = new Map(); // who -> when each of their checks started
+
+/** Counts a check for this person; returns how to take it back, or null if
+ *  they've none left. */
+function spend(who) {
+  const now = Date.now();
+  if (spent.size > 5000) for (const [id, times] of spent) if (times.every((t) => now - t >= CHECKS_PER)) spent.delete(id);
+  const times = (spent.get(who) ?? []).filter((t) => now - t < CHECKS_PER);
+  spent.set(who, times);
+  if (times.length >= CHECKS_PER_PERSON) return null;
+  times.push(now);
+  return () => {
+    const current = spent.get(who) ?? [];
+    const at = current.indexOf(now);
+    if (at >= 0) current.splice(at, 1);
+  };
+}
+
 /** `repo` is a link parseRepo made (gitHosts.mjs). `any`: any Slack bot
- *  (RULES_ANY), not the welcomer bot (RULES). */
-async function check(repo, features, any) {
+ *  (RULES_ANY), not the welcomer bot (RULES). `who`: whose limit it counts
+ *  towards. */
+async function check(repo, features, any, who) {
   const dir = await mkdtemp(join(tmpdir(), 'check-'));
   try {
     const host = await openHost(repo);
@@ -424,6 +450,13 @@ async function check(repo, features, any) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_FOR) return hit.result;
     if (inFlight.has(key)) return inFlight.get(key);
+
+    const refund = spend(who);
+    if (!refund) {
+      console.log(`[check] ${repo.key}: over the limit`);
+      return { status: 'error', reason: `You've used all ${CHECKS_PER_PERSON} of today's automatic checks.` };
+    }
+    let ran = false; // whether the model did
 
     // only the slow part waits for a slot: someone coming back for a check
     // that's already running (or done) gets it straight away
@@ -437,6 +470,7 @@ async function check(repo, features, any) {
       // wrong (or names the wrong file), so none of it matches: then it's
       // asked once more, told why, before anyone is told they're missing a
       // feature they have
+      ran = true;
       let verdict;
       let found;
       for (let attempt = 1; ; attempt++) {
@@ -486,6 +520,7 @@ async function check(repo, features, any) {
       return await work;
     } finally {
       inFlight.delete(key);
+      if (!ran) refund();
     }
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -546,7 +581,9 @@ const server = createServer((req, res) => {
     try {
       // "rules": "any" for any Slack bot (combo missions); the welcomer bot otherwise
       const any = input?.rules === 'any';
-      const result = await check(repo, features, any);
+      // "who": the person's ID (an Advent from before it: the repo instead)
+      const who = String(input?.who || repo.key).slice(0, 200);
+      const result = await check(repo, features, any, who);
       console.log(`[check] ${repo.key}${any ? ' (any bot)' : ''}: ${result.status} in ${Math.round((Date.now() - started) / 1000)}s`);
       // says which rules it used, so Advent can tell an older checker (that
       // only knows the welcomer bot) didn't

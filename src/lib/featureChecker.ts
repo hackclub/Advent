@@ -15,14 +15,15 @@ export const checkerConfigured = () => Boolean(CHECKER_URL && CHECKER_SECRET);
 const clip = (value: unknown, max: number) => String(value ?? '').slice(0, max);
 
 /** The checker's verdict, "pending" if it's still working, or null if it
- *  isn't set up. Never throws: trouble reaching it is an "error" verdict. */
-export async function checkFeatures(repo: RepoRef, features: string, waitMs: number, anyBot = false): Promise<FeatureCheckResult | 'pending' | null> {
+ *  isn't set up. userId: whose daily limit it counts towards (the checker
+ *  keeps count, as only it knows when the model really runs). Never throws: trouble reaching it is an "error" verdict. */
+export async function checkFeatures(repo: RepoRef, features: string, userId: string, waitMs: number, anyBot = false): Promise<FeatureCheckResult | 'pending' | null> {
   if (!checkerConfigured()) return null;
   try {
     const res = await fetch(new URL('/check', CHECKER_URL), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHECKER_SECRET}` },
-      body: JSON.stringify({ url: repo.url, ...repo.github, features, rules: anyBot ? 'any' : 'welcomer' }),
+      body: JSON.stringify({ url: repo.url, ...repo.github, features, who: userId, rules: anyBot ? 'any' : 'welcomer' }),
       signal: AbortSignal.timeout(waitMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

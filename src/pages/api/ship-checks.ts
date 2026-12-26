@@ -75,6 +75,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     features,
     botLink: String(body?.botLink ?? '').slice(0, 300),
     slackId: user.slackId,
+    userId: user.id,
     waitMs: 20_000,
     anyBot: !mission.slackBot,   // a combo mission's bot can be any bot
   });

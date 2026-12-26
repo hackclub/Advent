@@ -253,6 +253,7 @@ export type SlackBotInput = {
   features: string;    // how they describe the extra features
   botLink: string;     // which bot is theirs: its app's page, or its Slack profile
   slackId: string;     // theirs, to tell if the channel is theirs
+  userId: string;      // theirs, for the feature checker's daily limit
   waitMs: number;      // how long to wait for the feature checker before "pending"
   anyBot?: boolean;    // any Slack bot (combo missions), not the guide's welcomer bot
 };
@@ -285,7 +286,7 @@ export async function slackBotChecks(input: SlackBotInput): Promise<{ checks: Sh
   } else if (!repoOk) {
     checks.push({ key: 'features', label, status: 'fail', detail: "We'll check your features once we can open your repo." });
   } else {
-    const answer = await checkFeatures(input.repo, text.slice(0, MAX_FEATURES), input.waitMs, input.anyBot);
+    const answer = await checkFeatures(input.repo, text.slice(0, MAX_FEATURES), input.userId, input.waitMs, input.anyBot);
     if (answer === 'pending') {
       checks.push({ key: 'features', label, status: 'pending', detail: 'Reading your code... this takes about 20 seconds.' });
     } else if (answer === null) {
