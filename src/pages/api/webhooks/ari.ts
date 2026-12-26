@@ -25,12 +25,21 @@ const decisions: Partial<Record<AriWebhookEvent['event'], Status>> = {
   'review.requeued': 'in_review',
 };
 
+const UNFIXABLE = /over 18|banned on Hackatime/i;
+
 /** Whether Ari rejected it by itself, with no person deciding: say, a repo it
  *  couldn't clone because it's private. Those are things the participant can
  *  fix, so on Advent they're "changes" (they can send it again, even after
  *  the mission's day) and not a final "rejected". Ari's own reviewer shows up
  *  as system@ari, or as no reviewer at all. */
-function automatic(review: { reviewer: { email: string } | null; audit_note?: string }): boolean {
+function automatic(review: {
+  reviewer: { email: string } | null;
+  audit_note?: string;
+  note_to_maker?: string | null;
+}): boolean {
+  // except the ones sending it again can't fix: they're over 18, or banned
+  // on Hackatime. Those stay rejected, so they aren't told to "fix it".
+  if (UNFIXABLE.test(review.note_to_maker ?? '')) return false;
   return (
     !review.reviewer ||
     review.reviewer.email.toLowerCase().endsWith('@ari') ||
