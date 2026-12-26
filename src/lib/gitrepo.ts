@@ -66,11 +66,6 @@ export function readme(s: CadRepoInput): string {
     '',
     `${hours(s.hackatimeSeconds)} in Hackatime (${s.hackatimeProjects.join(', ')}) during the mission's 24 hours.`,
     '',
-    '---',
-    '',
-    'This was a CAD mission: the design itself is on Printables, not in git.',
-    'Advent generated this repository from the submission so it can be reviewed in Ari.',
-    '',
   ].join('\n');
 }
 
