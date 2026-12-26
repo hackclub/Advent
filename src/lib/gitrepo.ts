@@ -189,7 +189,7 @@ ${s.files.length ? `<div class="item">${FOLDER}<span class="n">models</span></di
 </nav>
 <main>
 <h1>${esc(title)}</h1>
-<p class="sub">${hours(s.hackatimeSeconds)} in Hackatime${printables ? ` · <a href="${esc(printables)}" target="_blank" rel="noopener">View on Printables</a>` : ''}</p>
+${printables ? `<p class="sub"><a href="${esc(printables)}" target="_blank" rel="noopener">View on Printables</a></p>` : ''}
 ${shot ? `<img src="${esc(shot)}" alt="Screenshot of the design">` : ''}
 <p>${esc(s.description)}</p>
 <code>git clone ${esc(url)}</code>
