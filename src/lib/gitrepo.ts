@@ -31,6 +31,8 @@ export type GitRepo = {
   head: string;
   /** every object, by SHA-1, zlib-compressed as git stores loose objects */
   objects: Map<string, Buffer>;
+  /** what it was built from, for the browser view and file downloads */
+  input: CadRepoInput;
 };
 
 const AUTHOR = 'Advent <advent@hackclub.com>';
@@ -109,7 +111,7 @@ export function buildCadRepo(s: CadRepoInput): GitRepo {
         `Advent day ${s.day}: ${s.missionTitle}\n\nDesign: ${s.printablesUrl}\n`,
     ),
   );
-  return { head, objects };
+  return { head, objects, input: s };
 }
 
 /** The dumb-protocol file at `path` inside the repo, or null (a 404). */
@@ -123,4 +125,39 @@ export function serveRepoFile(repo: GitRepo, path: string): { body: string | Uin
   }
   // objects/info/packs, alternates and anything else: git takes a 404 as "none"
   return null;
+}
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '');
+
+/** A plain page for people who open the repo link in a browser: the design,
+ *  its files to download, and how to clone it. `url` is the repo's own URL. */
+export function repoPage(repo: GitRepo, url: string): string {
+  const s = repo.input;
+  const printables = safeUrl(s.printablesUrl);
+  const shot = safeUrl(s.screenshotUrl);
+  const files = s.files.length
+    ? `<ul>${s.files.map((f) => `<li><a href="${esc(url)}/models/${encodeURIComponent(f.name)}" download>${esc(f.name)}</a> <span>${size(f.data.length)}</span></li>`).join('')}</ul>`
+    : '<p><span>No files were uploaded with this submission.</span></p>';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Advent day ${s.day}: ${esc(s.missionTitle)}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;color:#222}img{max-width:100%;border:1px solid #ddd}span{color:#777;font-size:14px}pre{background:#f4f4f4;padding:8px;overflow:auto}p.d{white-space:pre-wrap}</style>
+</head><body>
+<h1>Advent day ${s.day}: ${esc(s.missionTitle)}</h1>
+${printables ? `<p>Design on Printables: <a href="${esc(printables)}">${esc(printables)}</a></p>` : ''}
+${shot ? `<p><img src="${esc(shot)}" alt="Screenshot of the design"></p>` : ''}
+<h2>About it</h2>
+<p class="d">${esc(s.description)}</p>
+<h2>Files</h2>
+${files}
+<h2>Time</h2>
+<p>${hours(s.hackatimeSeconds)} in Hackatime (${esc(s.hackatimeProjects.join(', '))}) during the mission's 24 hours.</p>
+<h2>Clone</h2>
+<pre>git clone ${esc(url)}</pre>
+<p><span>Advent generated this repository from the submission so it can be reviewed. The design itself is on Printables.</span></p>
+</body></html>
+`;
 }

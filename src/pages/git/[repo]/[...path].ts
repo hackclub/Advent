@@ -4,7 +4,7 @@
 import type { APIRoute } from 'astro';
 import { and, asc, eq, or } from 'drizzle-orm';
 import { db, missions, modelFiles, submissions } from '../../../db';
-import { buildCadRepo, serveRepoFile, type GitRepo } from '../../../lib/gitrepo';
+import { buildCadRepo, repoPage, serveRepoFile, type GitRepo } from '../../../lib/gitrepo';
 import { getObject } from '../../../lib/storage';
 
 export const prerender = false;
@@ -32,7 +32,7 @@ function uniqueNames(names: string[]): string[] {
   });
 }
 
-export const GET: APIRoute = async ({ params }) => {
+export const GET: APIRoute = async ({ params, url }) => {
   const id = SUBMISSION_ID.exec(params.repo ?? '')?.[1];
   if (!id) return notFound();
 
@@ -78,7 +78,28 @@ export const GET: APIRoute = async ({ params }) => {
     while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
   }
 
-  const file = serveRepoFile(repo, params.path ?? '');
+  const path = params.path ?? '';
+  // opened in a browser: a plain page with the design and its files
+  if (path === '') {
+    const self = `${url.origin}/git/${s.id}.git`;
+    return new Response(repoPage(repo, self), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  // one of its files, to download
+  const model = /^models\/([^/]+)$/.exec(path);
+  if (model) {
+    const name = decodeURIComponent(model[1]);
+    const f = repo.input.files.find((x) => x.name === name);
+    if (!f) return notFound();
+    return new Response(new Uint8Array(f.data), {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  const file = serveRepoFile(repo, path);
   if (!file) return notFound();
   return new Response(file.body, { headers: { 'Content-Type': file.type } });
 };
