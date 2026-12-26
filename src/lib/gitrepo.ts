@@ -131,33 +131,69 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '');
 
-/** A plain page for people who open the repo link in a browser: the design,
- *  its files to download, and how to clone it. `url` is the repo's own URL. */
+const svg = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FILE = svg('M4 1.5h5.5L13 5v9.5H4zM9.5 1.5V5H13');
+const FOLDER = svg('M1.8 4.2c0-.6.5-1.1 1.1-1.1h3.3l1.5 1.6h5.4c.6 0 1.1.5 1.1 1.1v6.6c0 .6-.5 1.1-1.1 1.1H2.9c-.6 0-1.1-.5-1.1-1.1z');
+const DOWN = svg('M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10');
+
+const CSS = `
+:root{--bg:#fff;--side:#f7f7f8;--fg:#1d1d1f;--muted:#6e6e73;--line:rgba(0,0,0,.08);--hover:rgba(0,0,0,.05);--accent:#ec3750;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#161617;--side:#1c1c1e;--fg:#f5f5f7;--muted:#98989d;--line:rgba(255,255,255,.1);--hover:rgba(255,255,255,.07)}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",system-ui,sans-serif;color:var(--fg);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+svg{width:15px;height:15px;flex:none}
+.wrap{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+nav{background:var(--side);border-right:1px solid var(--line);padding:20px 10px}
+.item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;font-size:13px;color:var(--fg)}
+.item svg{color:var(--muted)}
+.item .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .s{font-size:11px;color:var(--muted)}
+.item.on{background:var(--hover);font-weight:500}
+a.item:hover{background:var(--hover)}
+a.item .d{display:none;color:var(--fg)}
+a.item:hover .d{display:block}
+a.item:hover .s{display:none}
+.kids{margin-left:17px;border-left:1px solid var(--line);padding-left:4px}
+main{padding:44px clamp(20px,5vw,64px);max-width:820px}
+h1{font-size:24px;line-height:1.25;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 24px}
+.sub a{color:var(--accent)}
+.sub a:hover{text-decoration:underline}
+img{display:block;max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--line);margin-bottom:24px}
+p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+code{display:block;margin-top:32px;padding:10px 12px;border-radius:8px;background:var(--side);border:1px solid var(--line);font:12px ui-monospace,"SF Mono",Menlo,monospace;color:var(--muted);overflow-x:auto;white-space:nowrap}
+@media (max-width:720px){.wrap{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line)}}
+`;
+
+/** What someone who opens the repo link in a browser sees: the files on the
+ *  left (each downloads when clicked), the README on the right. `url` is the
+ *  repo's own URL. */
 export function repoPage(repo: GitRepo, url: string): string {
   const s = repo.input;
   const printables = safeUrl(s.printablesUrl);
   const shot = safeUrl(s.screenshotUrl);
-  const files = s.files.length
-    ? `<ul>${s.files.map((f) => `<li><a href="${esc(url)}/models/${encodeURIComponent(f.name)}" download>${esc(f.name)}</a> <span>${size(f.data.length)}</span></li>`).join('')}</ul>`
-    : '<p><span>No files were uploaded with this submission.</span></p>';
+  const title = `Advent day ${s.day}: ${s.missionTitle}`;
+  const files = s.files
+    .map((f) => `<a class="item" href="${esc(`${url}/models/${encodeURIComponent(f.name)}`)}" download title="Download ${esc(f.name)}">${FILE}<span class="n">${esc(f.name)}</span><span class="s">${size(f.data.length)}</span><span class="d">${DOWN}</span></a>`)
+    .join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Advent day ${s.day}: ${esc(s.missionTitle)}</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;color:#222}img{max-width:100%;border:1px solid #ddd}span{color:#777;font-size:14px}pre{background:#f4f4f4;padding:8px;overflow:auto}p.d{white-space:pre-wrap}</style>
-</head><body>
-<h1>Advent day ${s.day}: ${esc(s.missionTitle)}</h1>
-${printables ? `<p>Design on Printables: <a href="${esc(printables)}">${esc(printables)}</a></p>` : ''}
-${shot ? `<p><img src="${esc(shot)}" alt="Screenshot of the design"></p>` : ''}
-<h2>About it</h2>
-<p class="d">${esc(s.description)}</p>
-<h2>Files</h2>
-${files}
-<h2>Time</h2>
-<p>${hours(s.hackatimeSeconds)} in Hackatime (${esc(s.hackatimeProjects.join(', '))}) during the mission's 24 hours.</p>
-<h2>Clone</h2>
-<pre>git clone ${esc(url)}</pre>
-<p><span>Advent generated this repository from the submission so it can be reviewed. The design itself is on Printables.</span></p>
-</body></html>
+<title>${esc(title)}</title>
+<style>${CSS}</style>
+</head><body><div class="wrap">
+<nav aria-label="Files">
+<div class="item on">${FILE}<span class="n">README.md</span></div>
+${s.files.length ? `<div class="item">${FOLDER}<span class="n">models</span></div><div class="kids">${files}</div>` : ''}
+</nav>
+<main>
+<h1>${esc(title)}</h1>
+<p class="sub">${hours(s.hackatimeSeconds)} in Hackatime${printables ? ` · <a href="${esc(printables)}" target="_blank" rel="noopener">View on Printables</a>` : ''}</p>
+${shot ? `<img src="${esc(shot)}" alt="Screenshot of the design">` : ''}
+<p>${esc(s.description)}</p>
+<code>git clone ${esc(url)}</code>
+</main>
+</div></body></html>
 `;
 }
