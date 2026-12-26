@@ -99,7 +99,8 @@ const BONUS_TIME_FROM = '2026-12-15';
 export function bonusWindow(): MissionWindow {
   return {
     start: localMidnight(BONUS_DATE, MISSION_TIME_ZONE),
-    end: localMidnight(addDays(BONUS_DATE, 1), MISSION_TIME_ZONE),
+    // extended by 12 hours: until noon ET on 27 December
+    end: new Date(localMidnight(addDays(BONUS_DATE, 1), MISSION_TIME_ZONE).getTime() + 12 * 60 * 60_000),
   };
 }
 
