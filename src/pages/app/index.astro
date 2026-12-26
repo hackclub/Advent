@@ -8,7 +8,7 @@ import AdventLogo from '../../components/AdventLogo.astro';
 import Christmas from '../../components/Christmas.astro';
 import { db, submissions } from '../../db';
 import { allMissions, isLive } from '../../lib/missions';
-import { missionWindow, windowState } from '../../lib/schedule';
+import { bonusWindow, missionWindow, windowState } from '../../lib/schedule';
 
 export const prerender = false;
 
@@ -49,11 +49,18 @@ const windows = missions
   .map((m) => ({ day: m.day, ...missionWindow(m.date) }));
 const current = windows.find((w) => w.start <= now && now < w.end);
 const next = windows.filter((w) => w.start > now).sort((a, b) => +a.start - +b.start)[0];
+// After the last day: the bonus day (every mission open again), to when it
+// opens, then to when it ends.
+const bonus = bonusWindow();
 const countdown = current
   ? { text: `Day ${current.day} ends in`, until: current.end.toISOString(), day: current.day, kind: 'ends' }
   : next
     ? { text: `Day ${next.day} opens in`, until: next.start.toISOString(), day: next.day, kind: 'opens' }
-    : null;
+    : now < bonus.start
+      ? { text: 'Bonus day starts in', until: bonus.start.toISOString(), day: undefined, kind: 'opens' }
+      : now < bonus.end
+        ? { text: 'Bonus day ends in', until: bonus.end.toISOString(), day: undefined, kind: 'ends' }
+        : null;
 ---
 <Platform title="Calendar" current="calendar">
   <!-- the Advent logo, top left (the same one as the landing page's footer) -->

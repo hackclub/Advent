@@ -3,14 +3,13 @@
 // advent.hackclub.com/app/mission/3/submit (from the Submit buttons on the
 // mission page). Once it's sent, this page shows how the review is going.
 // The checks, saving and sending to Ari are all in src/lib/submissions.ts.
-import { HACKATIME_MIN_MINUTES } from 'astro:env/server';
 import { and, eq, inArray } from 'drizzle-orm';
 import Platform from '../../../../layouts/Platform.astro';
 import { db, missions, modelFiles } from '../../../../db';
 import { formatDuration, HackatimeError, projectOptions, type ProjectOption } from '../../../../lib/hackatime';
 import { MAX_MODEL_FILES, MODEL_EXTENSIONS, SOURCE_EXTENSIONS } from '../../../../lib/modelFiles';
-import { acceptingSubmissions, hasExtraGrace, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE, windowState } from '../../../../lib/schedule';
-import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, submitMission, uncountedSeconds, undoSubmission } from '../../../../lib/submissions';
+import { acceptingSubmissions, hasExtraGrace, localMidnight, MISSION_TIME_ZONE, shipWindow, submitsUntil, TRACKING_START_DATE, windowState } from '../../../../lib/schedule';
+import { availableTimelapses, canSubmit, canUndo, findDraft, findSubmission, findTimeWaiver, formFor, MAX_ONSHAPE_LINKS, minMinutes, submitMission, uncountedSeconds, undoSubmission } from '../../../../lib/submissions';
 import { LapseError, timelapseUrl, type TimelapseOption } from '../../../../lib/lapse';
 import { profileShared } from '../../../../lib/hca';
 import { guideSections, isLive } from '../../../../lib/missions';
@@ -23,7 +22,9 @@ const day = Number(Astro.params.day);
 const [mission] = Number.isInteger(day) ? await db.select().from(missions).where(eq(missions.day, day)).limit(1) : [];
 if (!mission) return Astro.redirect('/app/');
 
-const window = missionWindow(mission.date);
+// when it can be sent (on the bonus day, every earlier mission is open again,
+// with all the time since it started counting)
+const window = shipWindow(mission.date);
 const state = windowState(window);
 const submission = await findSubmission(user.id, day);
 // same rule as the mission page: hidden until it opens (admins can always look)
@@ -295,6 +296,10 @@ const fixing = submission?.status === 'changes';
 
 // next to the day, like on the mission page
 const countdown = !submission && state === 'open' ? window.end.toISOString() : null;
+// where the time has to be from (the bonus day counts all of it since 15 December)
+const today = window.bonus ? 'since 15 December' : 'today';
+// the least time tracked this mission needs (its own, or the site's)
+const MIN_MINUTES = minMinutes(mission);
 ---
 <Platform title={`Day ${day}: Submit`} mission>
 
@@ -306,7 +311,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
     <div class="mission-head">
       <span class="mission-day">Day {day}</span>
       {countdown ? (
-        <span class="mission-time" data-until={countdown}>Submissions close in <span>--:--:--</span></span>
+        <span class="mission-time" data-until={countdown}>{window.bonus ? 'Bonus day: submissions close in' : 'Submissions close in'} <span>--:--:--</span></span>
       ) : (
         fixing
           ? <span class="mission-fix-tag">Needs fixing</span>
@@ -401,12 +406,12 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
             {skipTime
               ? <Fragment>An organizer has let you submit this one without the time check, so picking {asks.lapse ? 'Lapse recordings' : 'Hackatime projects'} below is optional.</Fragment>
               : asks.combo
-              ? <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes on Hackatime today, or (with a hardware part) on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a>.</Fragment>
+              ? <Fragment>To submit, you need at least {MIN_MINUTES} minutes on Hackatime {today}, or (with a hardware part) on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a>.</Fragment>
               : asks.lapseApi
-              ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {HACKATIME_MIN_MINUTES} minutes. Each timelapse can only go with one mission.</Fragment>
+              ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {MIN_MINUTES} minutes. Each timelapse can only go with one mission.</Fragment>
               : asks.lapse
-              ? <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes recorded on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> today: this mission's time only counts from Lapse recordings.</Fragment>
-              : <Fragment>To submit, you need at least {HACKATIME_MIN_MINUTES} minutes on Hackatime today.</Fragment>}
+              ? <Fragment>To submit, you need at least {MIN_MINUTES} minutes recorded on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> {today}: this mission's time only counts from Lapse recordings.</Fragment>
+              : <Fragment>To submit, you need at least {MIN_MINUTES} minutes on Hackatime {today}.</Fragment>}
           </p>
         )}
 
@@ -667,7 +672,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
               {pickers.map((pk) => (
               <div data-picker-mode={pk.mode} hidden={asks.lapseApi && pk.mode !== lapseMode}>
               {pk.rows.length ? (
-                <div class="picker" data-picker data-min={skipTime ? 0 : HACKATIME_MIN_MINUTES * 60}>
+                <div class="picker" data-picker data-min={skipTime ? 0 : MIN_MINUTES * 60}>
                   {pk.rows.length > 6 && (
                     <input class="picker-search" type="search" placeholder={`Search ${pk.rows.length} ${pk.noun}`} aria-label={pk.search} data-picker-search>
                   )}
@@ -712,7 +717,7 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                           <input type="checkbox" name={pk.field} value={r.value} checked={pk.picked(r)} data-seconds={r.seconds} data-name={r.name}>
                           <span class="picker-name" title={r.name}>{r.name}</span>
                           {r.seconds
-                            ? <span class="picker-time is-today">{formatDuration(r.seconds)} today</span>
+                            ? <span class="picker-time is-today">{formatDuration(r.seconds)} {today}</span>
                             : <span class="picker-time">{ago(r.lastActive)}</span>}
                         </label>
                       </li>
@@ -721,8 +726,8 @@ const countdown = !submission && state === 'open' ? window.end.toISOString() : n
                   </ul>
                   )}
                   <p class="picker-total" aria-live="polite">
-                    <span><strong data-picker-total>{formatDuration(pk.seconds)}</strong> {pk.today ? 'today ' : ''}in what you picked</span>
-                    <span class="picker-need">{skipTime ? 'no minimum' : `${HACKATIME_MIN_MINUTES}m minimum`}</span>
+                    <span><strong data-picker-total>{formatDuration(pk.seconds)}</strong> {pk.today ? `${today} ` : ''}in what you picked</span>
+                    <span class="picker-need">{skipTime ? 'no minimum' : `${MIN_MINUTES}m minimum`}</span>
                   </p>
                 </div>
               ) : (

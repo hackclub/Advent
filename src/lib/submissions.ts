@@ -11,7 +11,7 @@ import { lapseApiEnabled, LapseError, timelapseOptions, type TimelapseOption } f
 import { parseRepo } from '../../checker/gitHosts.mjs';
 import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, readmeProblem, slackBotChecks } from './shipChecks';
 import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelFiles';
-import { acceptingSubmissions, localMidnight, missionWindow, MISSION_TIME_ZONE, submitsUntil, TRACKING_START_DATE } from './schedule';
+import { acceptingSubmissions, localMidnight, MISSION_TIME_ZONE, shipWindow, submitsUntil, TRACKING_START_DATE } from './schedule';
 import { isLive } from './missions';
 import { deleteObject, isOurAudio, isOurScreenshot } from './storage';
 import { comboKind, isComboKind } from './combo';
@@ -20,6 +20,14 @@ import type { FeatureCheckResult, SubmissionDraftFields } from '../db/schema';
 /** Days complete: the missions you've shipped (in review, changes asked
  *  for, or approved; not ones a reviewer rejected). The calendar's
  *  counter uses this. */
+
+/** The least time (Hackatime or Lapse) a project needs for this mission, in
+ *  minutes: its own minimum (set at /admin/missions/N), or the site's
+ *  HACKATIME_MIN_MINUTES setting. */
+export function minMinutes(mission: Pick<Mission, 'minMinutes'>): number {
+  return mission.minMinutes ?? HACKATIME_MIN_MINUTES;
+}
+
 export async function daysComplete(userId: string): Promise<number> {
   const [shipped] = await db
     .select({ n: count() })
@@ -230,7 +238,7 @@ export function canSubmit(user: User, mission: Mission, existing: Submission | n
   if (existing && existing.status !== 'changes') return "You've already sent this mission.";
   // after "changes", it can be sent again even once the day is over:
   // the time still has to come from the original 24 hours
-  if (!existing && !waiver?.late && !acceptingSubmissions(missionWindow(mission.date))) {
+  if (!existing && !waiver?.late && !acceptingSubmissions(shipWindow(mission.date))) {
     return 'This mission is closed.';
   }
   return null;
@@ -243,7 +251,7 @@ export function canUndo(user: User, mission: Mission, existing: Submission | nul
   if (!existing) return "You haven't sent this mission.";
   if (user.bannedAt) return "Your account can't change submissions.";
   if (existing.status !== 'in_review') return 'This one has already been reviewed.';
-  if (!isLive(mission) || !acceptingSubmissions(missionWindow(mission.date))) {
+  if (!isLive(mission) || !acceptingSubmissions(shipWindow(mission.date))) {
     return "This mission has closed, so it can't be taken back any more.";
   }
   return null;
@@ -617,7 +625,7 @@ export async function submitMission(
 
   const window = existing
     ? { start: existing.windowStart, end: existing.windowEnd }
-    : missionWindow(mission.date);
+    : shipWindow(mission.date);   // (on the bonus day: all the time since it started)
   const now = new Date();
   // the Hackatime check: those projects are theirs, with enough time today
   // (with a waiver and nothing picked, there's nothing to check)
@@ -667,12 +675,13 @@ export async function submitMission(
       throw error;
     }
   }
-  if (!skipTime && seconds < HACKATIME_MIN_MINUTES * 60) {
+  const needed = minMinutes(mission);
+  if (!skipTime && seconds < needed * 60) {
     return {
       ok: false,
       error: asks.lapse
-        ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ' recorded today'}: you need at least ${HACKATIME_MIN_MINUTES} minutes.`
-        : `Hackatime shows ${formatDuration(seconds)} in those projects today${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${HACKATIME_MIN_MINUTES} minutes.`,
+        ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ' recorded today'}: you need at least ${needed} minutes.`
+        : `Hackatime shows ${formatDuration(seconds)} in those projects today${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${needed} minutes.`,
     };
   }
 

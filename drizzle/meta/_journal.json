@@ -253,6 +253,13 @@
       "when": 1798093334109,
       "tag": "0035_combo_missions",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798256523421,
+      "tag": "0036_mission_min_minutes",
+      "breakpoints": true
     }
   ]
 }

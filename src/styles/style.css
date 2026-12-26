@@ -272,7 +272,7 @@ h1, h2, h3 {
 }
 
 
-/* ----- Hero logo and sign-up -----
+/* ----- Hero logo, tagline and sign-up -----
    Everything here is sized in "cqw" (1% of the hero's width), so it
    scales together with the art and stays in the same spot on it. */
 .hero {
@@ -299,10 +299,10 @@ h1, h2, h3 {
   left: 26.5cqw;   /* position on the art */
   top: 7.5cqw;
   width: 28.3cqw;  /* logo size, as % of the hero's width (matched to your
-                      screenshot). */
+                      screenshot). The tagline scales with it. */
   z-index: 6;
   pointer-events: none;
-  scale: 1.05;             /* 1.05 = 5% bigger */
+  scale: 1.05;             /* logo + tagline together: 1.05 = 5% bigger */
   transform-origin: center;  /* grows evenly from its middle */
 }
 
@@ -310,6 +310,23 @@ h1, h2, h3 {
   display: block;
   width: 100%;   /* fills .hero-title, so set the size there, not here */
   height: auto;
+}
+
+.hero-tagline {
+  margin: -2.7cqw 0 0 11cqw;  /* nudge it under the right half of the logo */
+  font-size: 1.7cqw;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  white-space: nowrap;  /* only breaks where the <br> is */
+  color: #c83f34;
+  /* cream outline, drawn behind the letters */
+  -webkit-text-stroke: 0.28em #ffffff;  /* thickness grows with the text */
+  paint-order: stroke fill;
+}
+
+.hero-tagline .big {
+  font-size: 1.6em;  /* the big "10" */
 }
 
 /* the sign-up group, bottom right of the hero */
@@ -662,7 +679,7 @@ h1, h2, h3 {
 @media (max-width: 700px) {
   .hero {
     aspect-ratio: auto !important; /* overrides the art ratio set by landing.ts */
-    height: calc(clamp(568px, 152vw, 740px) + 48px);  /* the 48px is for the "MERRY CHRISTMAS!" flags */
+    height: clamp(568px, 152vw, 740px);
   }
 
   .layer { object-position: right center; }
@@ -673,6 +690,12 @@ h1, h2, h3 {
     left: calc(50% - min(39cqw, 184px));
     top: clamp(46px, 13cqw, 66px);
     scale: 1;
+  }
+
+  .hero-tagline {
+    margin: max(-7cqw, -33px) 0 0 38%;
+    font-size: min(4.8cqw, 22px);
+    line-height: 1.12;
   }
 
   .signup {
@@ -688,6 +711,7 @@ h1, h2, h3 {
 /* Keep the two sides of the illustration visible in landscape. */
 @media (701px <= width <= 1024px) {
   .hero-title { width: 37cqw; left: 16cqw; top: 9cqw; }
+  .hero-tagline { margin: -3.5cqw 0 0 14cqw; font-size: 2.2cqw; }
   .signup { width: min(44cqw, 410px); right: 3cqw; translate: none !important; }
 }
 
@@ -1814,14 +1838,16 @@ h1, h2, h3 {
   margin: 0;
   padding: 0;
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
 }
 
+/* everyone on one row: the photos shrink a little when there isn't room
+   for them all at 56px (phones: two rows, below) */
 .makers li {
-  width: 56px;
-  height: 56px;
+  flex: 0 1 56px;
+  min-width: 0;
+  aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
   border: 3px solid #fbeedd;              /* normal outline */
@@ -1854,6 +1880,11 @@ h1, h2, h3 {
   .footer-links a { display: grid; align-items: center; min-height: 44px; }
   .footer-about { text-align: left; }
   .footer-logo { margin-top: 0px; }  /* space above the logo */
+
+  /* the makers: two even rows (up to 7 on each), not one person alone on
+     the last */
+  .makers { flex-wrap: wrap; gap: 8px; width: min(100%, calc(7 * 48px + 6 * 8px)); margin-inline: auto; }
+  .makers li { flex: 0 0 calc((100% - 6 * 8px) / 7); }   /* 7 to a row, up to 48px each */
 }
 
 /* Reserve the final layout until the entrance starts. */
@@ -1881,6 +1912,8 @@ h1, h2, h3 {
 .logo-star { transform-origin: 18% 90%; }
 .logo-parcels { transform-origin: 50% 90%; }
 .star-glint { left: 62%; top: 30%; }
+.tag-line { display: block; transform-origin: left center; }
+.tag-line .big { display: inline-block; }
 
 
 /* Let the hat lift above the SVG during the first bounce. */

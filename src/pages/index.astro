@@ -15,7 +15,6 @@ import { addRsvpToAdventChannel } from '../lib/slack';
 import { slackUsername } from '../lib/cachet';
 import { HCA_ISSUER } from 'astro:env/server';
 import AdventLogo from '../components/AdventLogo.astro';
-import Christmas from '../components/Christmas.astro';
 import ChristmasMessage from '../components/ChristmasMessage.astro';
 
 export const prerender = false;
@@ -89,8 +88,7 @@ const [joined, slackName] = await Promise.all([
 </head>
 <body>
 
-  <!-- the full-page Christmas message: when you press the flags under the
-       logo, or come to /xmas signed out -->
+  <!-- the full-page Christmas message: when you come to /xmas signed out -->
   <ChristmasMessage to={slackName || 'you'} cover />
 
   <!-- ===== HERO =====
@@ -132,13 +130,13 @@ const [joined, slackName] = await Promise.all([
       <span class="pfp-text">Get your pfp<br>&nbsp;&nbsp;&nbsp;&nbsp;overlay <span class="pfp-here">here</span>!</span>
     </a>
 
-    <!-- logo + "MERRY CHRISTMAS!" -->
+    <!-- logo + tagline -->
     <div class="hero-title">
       <div class="hero-logo">
         <AdventLogo />
         <button class="gift-touch" type="button" aria-label="Bounce the presents" hidden></button>
       </div>
-      <Christmas />
+      <p class="hero-tagline"><span class="tag-line"><span class="big">10</span> days till Xmas,</span><span class="tag-line">&nbsp;&nbsp;&nbsp;10 daily missions!</span></p>
     </div>
 
     <!-- email box. Before the platform opens it saves an RSVP (a POST to this
@@ -505,7 +503,9 @@ const [joined, slackName] = await Promise.all([
           <li tabindex="0" data-name="@normalperson543"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U098F6EJ34J/r"></li>          
           <li tabindex="0" data-name="@alisha"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U0A7R8V0ZC0/r"></li>          
           <li tabindex="0" data-name="@taran"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U07NXNK171N/r"></li>          
+          <li tabindex="0" data-name="@shreya"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U0A1CJ987EH/r"></li>
           <li tabindex="0" data-name="@fireentity"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U07A0D5K3T2/r"></li>          
+          <li tabindex="0" data-name="@kate"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U07PXU0657B/r"></li>
           <li tabindex="0" data-name="@noct"><img loading="lazy" decoding="async" src="https://cachet.dunkirk.sh/users/U09GCBM0Z1Q/r"></li>          
       </ul>
     </div>

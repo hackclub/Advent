@@ -88,6 +88,34 @@ export function missionWindow(isoDate: string): MissionWindow {
   };
 }
 
+/** The bonus day: 24 hours from midnight ET on BONUS_DATE, when every
+ *  earlier mission can be sent again (for the ones people missed). Time
+ *  since BONUS_TIME_FROM counts (less any already sent with another
+ *  mission, as always). */
+export const BONUS_DATE = '2026-12-26';
+const BONUS_TIME_FROM = '2026-12-15';
+
+/** The bonus day's 24 hours. */
+export function bonusWindow(): MissionWindow {
+  return {
+    start: localMidnight(BONUS_DATE, MISSION_TIME_ZONE),
+    end: localMidnight(addDays(BONUS_DATE, 1), MISSION_TIME_ZONE),
+  };
+}
+
+/** When a mission can be sent, and the time that counts for it: its own
+ *  24 hours (missionWindow), or, once the bonus day has started (for the
+ *  missions before it), from BONUS_TIME_FROM to the bonus day's end.
+ *  (The calendar's doors and the Slack reminders still go by each
+ *  mission's own day.) */
+export function shipWindow(isoDate: string, now = new Date()): MissionWindow & { bonus: boolean } {
+  const bonus = bonusWindow();
+  if (isoDate < BONUS_DATE && now >= bonus.start) {
+    return { start: localMidnight(BONUS_TIME_FROM, MISSION_TIME_ZONE), end: bonus.end, bonus: true };
+  }
+  return { ...missionWindow(isoDate), bonus: false };
+}
+
 export type WindowState = 'upcoming' | 'open' | 'closed';
 
 /** Sending a project still works this long after a mission closes, for

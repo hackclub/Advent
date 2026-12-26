@@ -131,6 +131,8 @@ export function missionFromForm(form: FormData) {
     askTwist: ticked('askTwist'),
     // music missions: an optional "Your tune" box for a .wav
     askAudio: ticked('askAudio'),
+    // the least time tracked for this mission (empty: the site's setting)
+    minMinutes: /^\d+$/.test(text('minMinutes').trim()) ? Number(text('minMinutes').trim()) : null,
     published: ticked('published'),
   } satisfies Partial<Mission>;
 }

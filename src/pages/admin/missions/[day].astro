@@ -6,6 +6,7 @@
 // previewMission in src/lib/missions.ts); it follows what you're editing.
 // At the bottom: waivers, letting someone send this mission without the
 // Hackatime/Lapse time check and/or after it closes (see src/lib/submissions.ts).
+import { HACKATIME_MIN_MINUTES } from 'astro:env/server';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import Admin from '../../../layouts/Admin.astro';
 import { db, missions, submissions, timeWaivers, users } from '../../../db';
@@ -150,6 +151,10 @@ const waivers = await db
               <span><strong>Ask for their tune (.wav)</strong> <span class="muted">Optional: for music missions. Reviewers can play it on the submission.</span></span>
             </label>
           </div>
+
+          <label>Minimum time tracked <span class="muted">(minutes of Hackatime or Lapse; empty = the site's {HACKATIME_MIN_MINUTES})</span>
+            <input type="number" name="minMinutes" value={mission.minMinutes ?? ''} min="0" step="1" placeholder={String(HACKATIME_MIN_MINUTES)}>
+          </label>
         </section>
 
         <!-- shared by both versions -->

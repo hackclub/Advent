@@ -130,6 +130,10 @@ export const missions = pgTable('missions', {
   /** the submit form has an optional "Your tune" box for a .wav file, for
    *  music missions (served at /uploads/<id>.wav, like screenshots) */
   askAudio: boolean('ask_audio').notNull().default(false),
+  /** the least time (Hackatime or Lapse) a project needs to be sent to this
+   *  mission, in minutes; empty: the site's HACKATIME_MIN_MINUTES setting
+   *  (minMinutes in src/lib/submissions.ts) */
+  minMinutes: integer('min_minutes'),
   /** a "combine 2 or more past missions" mission: people pick what their
    *  project involves (web dev, game dev, Slack bot, CAD, hardware), and the
    *  submit form asks for what each of those needs (src/lib/combo.ts) */

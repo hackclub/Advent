@@ -10,7 +10,7 @@ import MissionPreview from '../../../../components/MissionPreview.astro';
 import { db, missions } from '../../../../db';
 import { emojify } from '../../../../lib/emoji';
 import { isLive, previewMission, renderGuide } from '../../../../lib/missions';
-import { missionWindow, windowState } from '../../../../lib/schedule';
+import { shipWindow, windowState } from '../../../../lib/schedule';
 import { findSubmission } from '../../../../lib/submissions';
 
 export const prerender = false;
@@ -25,7 +25,7 @@ if (!mission.expertGuide.trim()) return Astro.redirect(`/app/mission/${day}/`);
 
 // the same rules as the mission page: hidden until it opens (admins can
 // always look), and people who sent a project can come back to it
-const state = windowState(missionWindow(mission.date));
+const state = windowState(shipWindow(mission.date));
 const submission = await findSubmission(user.id, day);
 if (!Astro.locals.isAdmin && !submission && (!isLive(mission) || state === 'upcoming')) {
   return Astro.redirect('/app/');

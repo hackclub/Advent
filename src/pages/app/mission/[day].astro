@@ -14,7 +14,7 @@ import MissionPreview from '../../../components/MissionPreview.astro';
 import { db, missions } from '../../../db';
 import { emojify, emojiText } from '../../../lib/emoji';
 import { guideSections, isLive, previewMission, renderGuide } from '../../../lib/missions';
-import { acceptingSubmissions, hasExtraGrace, missionWindow, windowState } from '../../../lib/schedule';
+import { acceptingSubmissions, hasExtraGrace, shipWindow, windowState } from '../../../lib/schedule';
 import { canSubmit, findSubmission, findTimeWaiver } from '../../../lib/submissions';
 
 export const prerender = false;
@@ -26,7 +26,8 @@ if (!mission) return Astro.redirect('/app/');
 // an admin's unsaved changes, shown beside the editor (src/lib/missions.ts)
 const preview = await previewMission(Astro, mission);
 
-const window = missionWindow(mission.date);
+// when it can be sent (on the bonus day, every earlier mission is open again)
+const window = shipWindow(mission.date);
 const state = windowState(window);
 const submission = await findSubmission(user.id, day);
 // missions stay hidden until they open (admins can always look), and
@@ -86,7 +87,7 @@ const shipped = !!submission;
 const fixing = submission?.status === 'changes';
 const countdown =
   shipped ? null
-  : state === 'open' ? { label: 'Ends in', until: window.end.toISOString() }
+  : state === 'open' ? { label: window.bonus ? 'Bonus day: open! Ends in' : 'Ends in', until: window.end.toISOString() }
   : state === 'upcoming' ? { label: 'Opens in', until: window.start.toISOString() }
   : null;
 
