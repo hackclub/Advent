@@ -260,6 +260,13 @@
       "when": 1798256523421,
       "tag": "0036_mission_min_minutes",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798380234417,
+      "tag": "0037_add_eleventh_day",
+      "breakpoints": true
     }
   ]
 }
