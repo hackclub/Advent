@@ -76,6 +76,8 @@ const countdown = current
     {countdown && (
       <p class="calendar-countdown" data-until={countdown.until} data-day={countdown.day} data-kind={countdown.kind}>{countdown.text} <span>--:--:--</span>!</p>
     )}
+    <!-- after the bonus day: in the countdown's place -->
+    {!countdown && now >= bonus.end && <p class="calendar-countdown">Advent is now over!</p>}
   
     <!-- the window and the art inside it: on phones, the last step of the
          opening run zooms the art in on today's door (script below) -->
@@ -157,7 +159,7 @@ const countdown = current
   let ticker: ReturnType<typeof setInterval> | undefined;
   document.addEventListener('astro:page-load', () => {
     clearInterval(ticker);
-    const countdown = document.querySelector<HTMLElement>('.calendar-countdown');
+    const countdown = document.querySelector<HTMLElement>('.calendar-countdown[data-until]');   // (not "Advent is now over!")
     if (!countdown) return;
     const until = new Date(countdown.dataset.until!).getTime();
     const digits = countdown.querySelector('span')!;
