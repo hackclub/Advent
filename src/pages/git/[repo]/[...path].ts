@@ -68,6 +68,7 @@ export const GET: APIRoute = async ({ params, url }) => {
       missionTitle: title,
       description: s.description,
       printablesUrl: s.codeUrl,
+      sourceUrls: s.sourceUrls,
       screenshotUrl: s.screenshotUrl,
       hackatimeProjects: s.hackatimeProjects,
       hackatimeSeconds: s.hackatimeSeconds,

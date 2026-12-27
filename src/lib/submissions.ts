@@ -349,6 +349,13 @@ function onshapeDocument(value: string): string | null {
   return pathname.match(/^\/documents\/([0-9a-f]+)/i)?.[1]?.toLowerCase() ?? null;
 }
 
+/** One Printables model page: several links pasted into the field make one
+ *  link that doesn't open (and Unified needs a Playable URL that does) */
+function onePrintablesModel(url: string): boolean {
+  return /^\/(?:[a-z-]+\/)?model\/\d+/.test(new URL(url).pathname) && !/\s|%20|https?:\/\/.*https?:\/\//i.test(url);
+}
+const ONE_PRINTABLES_MODEL = 'Add one Printables link, to your model page (printables.com/model/...). Several ornaments? Put them all in one model.';
+
 function text(form: FormData, name: string, max = 200): string {
   return String(form.get(name) ?? '').trim().slice(0, max);
 }
@@ -552,12 +559,14 @@ export async function submitMission(
     if (!codeUrl || !/(^|\.)printables\.com$/.test(new URL(codeUrl).hostname)) {
       return { ok: false, error: 'Add the link to your design on Printables (printables.com/model/...).' };
     }
+    if (!onePrintablesModel(codeUrl)) return { ok: false, error: ONE_PRINTABLES_MODEL };
   }
 
   // combo missions with a CAD part and a repo: the Printables page too
   if (asks.printables && asks.repo && !(printablesUrl && /(^|\.)printables\.com$/.test(new URL(printablesUrl).hostname))) {
     return { ok: false, error: 'Add the link to your design on Printables (printables.com/model/...).' };
   }
+  if (asks.printables && asks.repo && !onePrintablesModel(printablesUrl!)) return { ok: false, error: ONE_PRINTABLES_MODEL };
 
   // CAD missions: the source files (Onshape: its public share link)
   if (asks.source) {

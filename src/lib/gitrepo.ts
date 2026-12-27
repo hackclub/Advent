@@ -18,6 +18,8 @@ export type CadRepoInput = {
   missionTitle: string;
   description: string;
   printablesUrl: string;
+  /** the Onshape documents they linked */
+  sourceUrls: string[];
   screenshotUrl: string;
   hackatimeProjects: string[];
   hackatimeSeconds: number;
@@ -47,12 +49,26 @@ function hours(seconds: number): string {
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
 
+/**
+ * Every link in a field that should have held one. Early CAD submissions put
+ * several in it, joined by spaces, "%20", ",%20", " , " or "%20and%20", which
+ * makes one broken URL; this splits them back apart (duplicates dropped).
+ */
+export function splitLinks(...raw: string[]): string[] {
+  const text = raw.join(' ').replace(/%20/gi, ' ');
+  return [...new Set((text.match(/https?:\/\/[^\s,]+/g) ?? []).map((l) => l.replace(/[.,;)]+$/, '')))];
+}
+
 export function readme(s: CadRepoInput): string {
+  const printables = splitLinks(s.printablesUrl);
+  const onshape = splitLinks(...s.sourceUrls);
+  const list = (label: string, urls: string[]) =>
+    urls.length === 1 ? [`**${label}:** ${urls[0]}`, ''] : urls.length ? [`**${label}:**`, '', ...urls.map((u) => `- ${u}`), ''] : [];
   return [
     `# Advent day ${s.day}: ${s.missionTitle}`,
     '',
-    `**Design on Printables:** ${s.printablesUrl}`,
-    '',
+    ...list('Design on Printables', printables),
+    ...list('Onshape', onshape),
     `![Screenshot](${s.screenshotUrl})`,
     '',
     '## About it',
@@ -166,7 +182,12 @@ code{display:block;margin-top:32px;padding:10px 12px;border-radius:8px;backgroun
  *  repo's own URL. */
 export function repoPage(repo: GitRepo, url: string): string {
   const s = repo.input;
-  const printables = safeUrl(s.printablesUrl);
+  // every Printables model and Onshape document, each its own link
+  const n = (urls: string[], one: string) => urls.map((u, i) => [u, urls.length > 1 ? `${one} ${i + 1}` : one] as const);
+  const links = [
+    ...n(splitLinks(s.printablesUrl), 'View on Printables'),
+    ...n(splitLinks(...s.sourceUrls), 'Onshape'),
+  ].filter(([u]) => safeUrl(u));
   const shot = safeUrl(s.screenshotUrl);
   const title = `Advent day ${s.day}: ${s.missionTitle}`;
   const files = s.files
@@ -184,7 +205,7 @@ ${s.files.length ? `<div class="item">${FOLDER}<span class="n">models</span></di
 </nav>
 <main>
 <h1>${esc(title)}</h1>
-${printables ? `<p class="sub"><a href="${esc(printables)}" target="_blank" rel="noopener">View on Printables</a></p>` : ''}
+${links.length ? `<p class="sub">${links.map(([u, label]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>`).join(' · ')}</p>` : ''}
 ${shot ? `<img src="${esc(shot)}" alt="Screenshot of the design">` : ''}
 <p>${esc(s.description)}</p>
 <code>git clone ${esc(url)}</code>

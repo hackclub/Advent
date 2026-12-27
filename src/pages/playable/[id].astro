@@ -1,0 +1,95 @@
+---
+// /playable/<submission id>: one link to a CAD design, for the few early
+// submissions that put several Printables models in the one link field
+// (joined by spaces, which made a link that doesn't open). Unified YSWS needs
+// a Playable URL that works, so those get this page, listing every model.
+// Public like the repo at /git/<id>.git: only someone with the ID finds it.
+import { and, eq } from 'drizzle-orm';
+import { db, missions, submissions } from '../../db';
+import { splitLinks } from '../../lib/gitrepo';
+
+export const prerender = false;
+
+const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(Astro.params.id ?? '')?.[0];
+const [row] = id
+  ? await db
+      .select({ s: submissions, title: missions.title })
+      .from(submissions)
+      .innerJoin(missions, eq(missions.day, submissions.day))
+      .where(and(eq(submissions.id, id), eq(missions.cad, true)))
+      .limit(1)
+  : [];
+if (!row) return new Response('Not found', { status: 404 });
+const { s, title } = row;
+
+/** "https://www.printables.com/model/1959309-snowflake-designs-2" → "Snowflake designs 2" */
+function modelName(url: string): string {
+  const slug = /\/model\/\d+-([^/?#]+)/.exec(url)?.[1];
+  if (!slug) return url;
+  const words = decodeURIComponent(slug).replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const printables = splitLinks(s.printablesUrl ?? '', s.codeUrl).filter((u) => /(^|\.)printables\.com$/.test(new URL(u).hostname));
+const onshape = splitLinks(...s.sourceUrls).filter((u) => /(^|\.)onshape\.com$/.test(new URL(u).hostname));
+const repo = `${Astro.url.origin}/git/${s.id}.git`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Advent day {s.day}: {title}</title>
+    <style>
+      :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --bg: #fbfbfd; --card: #fff; --accent: #0066cc; }
+      @media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --line: #38383a; --bg: #000; --card: #1c1c1e; --accent: #2997ff; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+      main { max-width: 640px; margin: 0 auto; padding: 56px 20px 80px; }
+      .eyebrow { color: var(--muted); font-size: 14px; margin: 0 0 4px; }
+      h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 28px; }
+      img { display: block; width: 100%; border-radius: 14px; border: 1px solid var(--line); margin-bottom: 32px; background: var(--card); }
+      h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 8px; }
+      ul { list-style: none; margin: 0 0 32px; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      li + li { border-top: 1px solid var(--line); }
+      a { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; color: var(--fg); text-decoration: none; }
+      a:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+      a span:last-child { color: var(--accent); white-space: nowrap; }
+      code { display: block; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; }
+      p.description { white-space: pre-wrap; margin: 0 0 32px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Advent day {s.day}</p>
+      <h1>{title}</h1>
+      {s.screenshotUrl && <img src={s.screenshotUrl} alt="Screenshot of the design" />}
+
+      {printables.length > 0 && (
+        <>
+          <h2>On Printables</h2>
+          <ul>{printables.map((u) => <li><a href={u} rel="noopener"><span>{modelName(u)}</span><span>Open ↗</span></a></li>)}</ul>
+        </>
+      )}
+
+      {onshape.length > 0 && (
+        <>
+          <h2>On Onshape</h2>
+          <ul>{onshape.map((u, i) => <li><a href={u} rel="noopener"><span>Document {i + 1}</span><span>Open ↗</span></a></li>)}</ul>
+        </>
+      )}
+
+      {s.description && (
+        <>
+          <h2>About it</h2>
+          <p class="description">{s.description}</p>
+        </>
+      )}
+
+      <h2>Source files (STEP)</h2>
+      <ul><li><a href={repo}><span>The repository</span><span>Open ↗</span></a></li></ul>
+      <code>git clone {repo}</code>
+    </main>
+  </body>
+</html>
