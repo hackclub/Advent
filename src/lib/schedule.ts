@@ -100,7 +100,7 @@ export function bonusWindow(): MissionWindow {
   return {
     start: localMidnight(BONUS_DATE, MISSION_TIME_ZONE),
     // extended by 12 hours: until noon ET on 27 December
-    end: new Date(localMidnight(addDays(BONUS_DATE, 1), MISSION_TIME_ZONE).getTime() + 12 * 60 * 60_000),
+    end: new Date(localMidnight(addDays(BONUS_DATE, 1), MISSION_TIME_ZONE).getTime() + 13.5 * 60 * 60_000),
   };
 }
 
