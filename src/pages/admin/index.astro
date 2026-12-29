@@ -2,7 +2,7 @@
 // Organisers' overview: how the program is going at a glance (today's
 // mission, the numbers, submissions per day and per hour), what needs
 // someone to look at it, and the latest submissions.
-import { desc, eq, isNull } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import Admin from '../../layouts/Admin.astro';
 import AriAction from '../../components/AriAction.astro';
 import { db, submissions, users } from '../../db';
@@ -12,7 +12,7 @@ import { formatDuration } from '../../lib/hackatime';
 import { MISSION_TIME_ZONE, missionWindow, windowState } from '../../lib/schedule';
 import { joinedCount } from '../../lib/rsvps';
 import {
-  ago, handleAriAction, lastDayByHour, parseFilters, STATUSES, STATUS_LABEL, statsByDay, tabCounts, totals, until,
+  ago, handleAriAction, lastDayByHour, notInAri, parseFilters, STATUSES, STATUS_LABEL, statsByDay, tabCounts, totals, until,
 } from '../../lib/adminData';
 
 export const prerender = false;
@@ -54,7 +54,7 @@ const stuck = await db
   .select({ s: submissions, u: users })
   .from(submissions)
   .innerJoin(users, eq(users.id, submissions.userId))
-  .where(isNull(submissions.ariId))
+  .where(notInAri)
   .orderBy(desc(submissions.submittedAt))
   .limit(6);
 ---

@@ -1,6 +1,6 @@
 // What the organisers' pages (/admin) show: counts for the overview, and the
 // submissions list's filters (shared with its CSV export).
-import { and, asc, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db, submissions, users, type Submission } from '../db';
 import { sendToAri } from './ari';
 import { bonusWindow, MISSION_TIME_ZONE } from './schedule';
@@ -20,6 +20,10 @@ export function ariState(s: Pick<Submission, 'ariId' | 'ariError'>): 'sent' | 'f
   if (s.ariError) return 'failed';
   return s.ariId ? 'sent' : 'unsent';
 }
+
+/** Not sent to Ari and still undecided. Ones approved or rejected here
+ *  without an Ari ship (say, Ari refused a 0-minute ship) don't need sending. */
+export const notInAri = and(isNull(submissions.ariId), notInArray(submissions.status, ['approved', 'rejected']))!;
 
 // ---------- the submissions list's filters ----------
 
@@ -90,7 +94,7 @@ function baseWhere(f: Filters): SQL[] {
 }
 
 function statusWhere(status: Filters['status']): SQL | undefined {
-  if (status === 'ari') return isNull(submissions.ariId);
+  if (status === 'ari') return notInAri;
   if (status) return eq(submissions.status, status);
   return undefined;
 }
@@ -189,7 +193,7 @@ export async function totals(): Promise<Totals> {
       submissions: count(),
       last24h: sql<number>`count(*) filter (where ${submissions.submittedAt} > now() - interval '24 hours')`.mapWith(Number),
       makers: sql<number>`count(distinct ${submissions.userId})`.mapWith(Number),
-      unsent: sql<number>`count(*) filter (where ${submissions.ariId} is null)`.mapWith(Number),
+      unsent: sql<number>`count(*) filter (where ${notInAri})`.mapWith(Number),
       hackatimeSeconds: sql<number>`coalesce(sum(${submissions.hackatimeSeconds}), 0)`.mapWith(Number),
     })
     .from(submissions);

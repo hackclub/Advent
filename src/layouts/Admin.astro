@@ -11,8 +11,9 @@ import '../styles/style.css';
 import '../styles/page-cover.css';
 import '../styles/player.css';
 import '../styles/admin.css';
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, sql } from 'drizzle-orm';
 import { db, slackMessages, submissions } from '../db';
+import { notInAri } from '../lib/adminData';
 import { ClientRouter } from 'astro:transitions';
 import Player from '../components/Player.astro';
 import PageCover from '../components/PageCover.astro';
@@ -33,7 +34,7 @@ interface Props {
 const { title, section, subtitle, back, wide } = Astro.props;
 
 // the sidebar's badges
-const [{ unsent }] = await db.select({ unsent: count() }).from(submissions).where(isNull(submissions.ariId));
+const [{ unsent }] = await db.select({ unsent: count() }).from(submissions).where(notInAri);
 // Slack messages that failed in the last day (not ones an admin cancelled)
 const [{ failed }] = await db
   .select({ failed: count() })
