@@ -92,14 +92,18 @@ const nestGuideHref = (() => {
   return `/app/mission/${day}/${part ? `#${part.id}` : ''}`;
 })();
 let projects: ProjectOption[] = [];
-// hardware missions with LAPSE_PROGRAM_KEY set: their timelapses since 13
+// CAD and hardware missions with LAPSE_PROGRAM_KEY set: their timelapses since 13
 // December, from Lapse (ones already sent with another mission are left out)
 let timelapses: TimelapseOption[] = [];
 let hackatimeError: string | null = null;   // for the picker's Refresh button
-// hardware missions with the Lapse API: "Choose by project" (the button next
-// to Refresh) shows Hackatime projects in the "Lapse" language instead of
-// timelapses, as hardware missions without the API always do; when that
-// list can't be loaded, why
+// with the Lapse API there are two lists, timelapses and Hackatime projects
+// (hardware missions: only ones in the "Lapse" language), and a button next to
+// Refresh to switch. If the timelapses can't be loaded it's the page's error
+// (above), except on CAD missions, which start on the projects: there it's the
+// projects' error, and the timelapses' one (say, they have no Lapse account)
+// is only said in that list's place
+const cadLapse = asks.lapseApi && !asks.lapse && !asks.combo;
+let timelapsesError: string | null = null;
 let projectsError: string | null = null;
 if (!blocked) {
   const now = new Date();
@@ -124,8 +128,9 @@ if (!blocked) {
   if (asks.lapseApi) {
     const [t, p] = await Promise.allSettled([availableTimelapses(user, mission.day, end), loadProjects()]);
     if (t.status === 'fulfilled') timelapses = t.value;
-    else hackatimeError = failed(t.reason);
+    else timelapsesError = failed(t.reason);
     if (p.status === 'rejected') projectsError = failed(p.reason);
+    hackatimeError = cadLapse ? projectsError : timelapsesError;
   } else {
     try {
       await loadProjects();
@@ -174,8 +179,8 @@ const fill = {
   onNest: was('onNest', prev?.onNest == null ? '' : prev.onNest ? 'yes' : 'no'),
 };
 
-// the pickers' rows: Hackatime projects, and (hardware missions with the
-// Lapse API) timelapses
+// the pickers' rows: Hackatime projects, and (CAD and hardware missions with
+// the Lapse API) timelapses
 type PickerRow = {
   value: string;
   name: string;
@@ -200,13 +205,13 @@ const timelapseRows: PickerRow[] = timelapses.map((t) => ({
 const projectRows: PickerRow[] = projects.map((p) => ({ value: p.name, name: p.name, seconds: p.seconds, lastActive: p.lastActive }));
 
 // which one shows first: what they just sent, or (sent before) projects if
-// that's what they picked then, else timelapses
+// that's what they picked then, else timelapses on hardware missions
 const lapseMode: 'timelapses' | 'projects' = !asks.lapseApi
   ? 'projects'
   : posted
     ? (posted.get('lapseMode') === 'projects' ? 'projects' : 'timelapses')
-    // combo missions: projects, unless they picked timelapses before
-    : asks.combo ? (prev?.lapseTimelapses?.length ? 'timelapses' : 'projects')
+    // CAD and combo missions: projects, unless they picked timelapses before
+    : !asks.lapse ? (prev?.lapseTimelapses?.length ? 'timelapses' : 'projects')
     : prev && prev.hackatimeProjects.length && !prev.lapseTimelapses?.length ? 'projects' : 'timelapses';
 
 // the picker: what you picked first, then most recently worked on
@@ -217,7 +222,7 @@ const order = (list: PickerRow[], before: string[]) => {
   return { picked, seconds: list.filter(picked).reduce((t, r) => t + r.seconds, 0) };
 };
 
-// the pickers: one, or on hardware missions with the Lapse API two (only one
+// the pickers: one, or on CAD and hardware missions with the Lapse API two (only one
 // shows at a time; the other's ticks aren't counted)
 const pickers = [
   ...(asks.lapseApi ? [{
@@ -228,7 +233,7 @@ const pickers = [
     search: 'Search your Lapse timelapses',
     cards: true,
     today: false,
-    error: null as string | null,   // shown as the slot's error instead
+    error: cadLapse ? timelapsesError : null,   // (other missions: shown as the slot's error instead)
     empty: 'timelapses',
     ...order(timelapseRows, fill.timelapses),
   }] : []),
@@ -240,7 +245,7 @@ const pickers = [
     search: 'Search your Hackatime projects',
     cards: false,
     today: true,
-    error: asks.lapseApi ? projectsError : null,
+    error: asks.lapseApi && !cadLapse ? projectsError : null,
     empty: asks.lapse ? 'recordings' : 'hackatime',
     ...order(projectRows, fill.projects),
   },
@@ -369,7 +374,7 @@ const MIN_MINUTES = minMinutes(mission);
                 {asks.models && files.length > 0 && <li>{files.length === 1 ? '1 design file' : `${files.length} design files`}: {files.map((f) => f.name).join(', ')}</li>}
                 {submission.timeWaiver && !submission.hackatimeSeconds
                   ? <li>Time check waived by an organizer</li>
-                  : <li>{formatDuration(submission.hackatimeSeconds)} {asks.lapse ? 'recorded on Lapse' : 'on Hackatime'}</li>}
+                  : <li>{formatDuration(submission.hackatimeSeconds)} {asks.lapse || submission.lapseTimelapses.length ? 'recorded on Lapse' : 'on Hackatime'}</li>}
                 {submission.lapseTimelapses.length > 0 && (
                   <li>
                     {submission.lapseTimelapses.length === 1 ? 'Your timelapse' : 'Your timelapses'}:{' '}
@@ -407,6 +412,8 @@ const MIN_MINUTES = minMinutes(mission);
               ? <Fragment>An organizer has let you submit this one without the time check, so picking {asks.lapse ? 'Lapse recordings' : 'Hackatime projects'} below is optional.</Fragment>
               : asks.combo
               ? <Fragment>To submit, you need at least {MIN_MINUTES} minutes on Hackatime {today}, or (with a hardware part) on <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a>.</Fragment>
+              : cadLapse
+              ? <Fragment>To submit, you need at least {MIN_MINUTES} minutes on Hackatime {today}, or pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to that. Each timelapse can only go with one mission.</Fragment>
               : asks.lapseApi
               ? <Fragment>To submit, pick <a href="https://lapse.hackclub.com" target="_blank" rel="noopener">Lapse</a> timelapses of this project adding up to at least {MIN_MINUTES} minutes. Each timelapse can only go with one mission.</Fragment>
               : asks.lapse
@@ -638,21 +645,22 @@ const MIN_MINUTES = minMinutes(mission);
             )}
 
             {/* the time: Hackatime (Lapse recordings show up there too; on
-                hardware missions, only Lapse recordings are listed, or with
-                the Lapse API, today's timelapses straight from Lapse) */}
+                hardware missions, only Lapse recordings are listed). With the
+                Lapse API, CAD and hardware missions can pick timelapses
+                straight from Lapse too */}
             <fieldset class="submit-field">
               {/* Refresh: loads this box again (new time from Hackatime) without
                   reloading the page, so nothing else you've filled in is lost */}
               <legend class="picker-legend">
                 <span>
                   {asks.lapseApi
-                    ? <Fragment><span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Lapse Timelapse(s)</span><span data-mode-label="projects" hidden={lapseMode !== 'projects'}>{asks.combo ? 'Hackatime Project Name(s)' : 'Lapse Recording(s)'}</span></Fragment>
+                    ? <Fragment><span data-mode-label="timelapses" hidden={lapseMode !== 'timelapses'}>Lapse Timelapse(s)</span><span data-mode-label="projects" hidden={lapseMode !== 'projects'}>{asks.lapse ? 'Lapse Recording(s)' : 'Hackatime Project Name(s)'}</span></Fragment>
                     : asks.lapse ? 'Lapse Recording(s)' : 'Hackatime Project Name(s)'}
                   {' '}{skipTime ? <span class="muted">(optional)</span> : <span class="req">*</span>}
                 </span>
                 <span class="picker-actions">
-                {/* hardware missions with the Lapse API: switch between picking
-                    timelapses and picking Hackatime projects (Lapse recordings) */}
+                {/* CAD and hardware missions with the Lapse API: switch between
+                    picking timelapses and picking Hackatime projects */}
                 {asks.lapseApi && (
                   <Fragment>
                     <input type="hidden" name="lapseMode" value={lapseMode} data-lapse-mode>
@@ -1020,7 +1028,7 @@ const MIN_MINUTES = minMinutes(mission);
     });
   }
 
-  // Hardware missions with the Lapse API: "Choose by project" / "Choose by
+  // CAD and hardware missions with the Lapse API: "Choose by project" / "Choose by
   // timelapse" swaps which picker shows; the hidden lapseMode field tells the
   // server which one to count (the other's ticks are ignored)
   function showLapseMode(form: HTMLFormElement) {

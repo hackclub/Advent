@@ -381,7 +381,8 @@ export type SubmitResult = { ok: true } | { ok: false; error: string; fromChecks
 
 /** What the form asks for. CAD missions (ticked at /admin) ask for a
  *  Printables link instead of a playable link and a git repo; everything
- *  else is the same (Lapse shows up in Hackatime as a project). Game dev
+ *  else is the same (Lapse shows up in Hackatime as a project, and with
+ *  LAPSE_PROGRAM_KEY set they can pick timelapses instead). Game dev
  *  missions (also ticked at /admin) want the playable link on itch.io.
  *  Hardware missions (ticked at /admin too) want only the git repo and
  *  screenshot, no playable link, and their time has to be Lapse recordings:
@@ -425,7 +426,7 @@ export function formFor(
     playable: !mission.cad && !mission.hardware, // a live, deployed link
     itch: !mission.cad && !mission.hardware && mission.game, // ...and on game dev missions, the game's itch.io page
     lapse: !mission.cad && mission.hardware,     // the time: Lapse recordings only
-    lapseApi: !mission.cad && mission.hardware && lapseApiEnabled(),   // ...picked as timelapses from Lapse's API
+    lapseApi: (mission.cad || mission.hardware) && lapseApiEnabled(),   // timelapses can be picked from Lapse's API (CAD: or any Hackatime projects)
     repo: !mission.cad,            // a public git repo with a README, on any host (CAD: a Printables link instead)
     github: !mission.cad,          // GitHub username required (not asked on CAD missions)
     models: mission.cad,           // CAD files, a STEP export among them
@@ -474,9 +475,9 @@ export async function submitMission(
     : [];
   const screenshotUrl = String(form.get('screenshotUrl') ?? '');
   const description = String(form.get('description') ?? '').trim();
-  // hardware missions with the Lapse API: timelapses, unless they pressed
-  // "Choose by project" (Hackatime projects in the "Lapse" language, as
-  // without the API)
+  // CAD and hardware missions with the Lapse API: timelapses, unless the form
+  // was on "Choose by project" (Hackatime projects; on hardware missions only
+  // ones in the "Lapse" language, as without the API)
   const asksTimelapses = asks.lapseApi && form.get('lapseMode') !== 'projects';
   let projects = asksTimelapses ? [] : [...new Set(form.getAll('hackatimeProjects').map(String).filter(Boolean))];
   const timelapseIds = asksTimelapses ? [...new Set(form.getAll('lapseTimelapses').map(String).filter(Boolean))].slice(0, 50) : [];
@@ -623,7 +624,7 @@ export async function submitMission(
 
   // time: Hackatime (Lapse recordings show up there as projects too)
   if (!projects.length && !timelapseIds.length && !skipTime) {
-    return { ok: false, error: asks.lapse ? 'Pick the Lapse recording(s) of your work.' : 'Pick the Hackatime project(s) you worked in.' };
+    return { ok: false, error: asksTimelapses ? 'Pick the Lapse timelapse(s) of your work.' : asks.lapse ? 'Pick the Lapse recording(s) of your work.' : 'Pick the Hackatime project(s) you worked in.' };
   }
 
   // their GitHub username
@@ -690,8 +691,10 @@ export async function submitMission(
   if (!skipTime && seconds < needed * 60) {
     return {
       ok: false,
-      error: asks.lapse
-        ? `${asksTimelapses ? 'Those timelapses add up to' : 'Lapse shows'} ${formatDuration(seconds)}${asksTimelapses ? '' : ` recorded ${today}`}: you need at least ${needed} minutes.`
+      error: asksTimelapses
+        ? `Those timelapses add up to ${formatDuration(seconds)}: you need at least ${needed} minutes.`
+        : asks.lapse
+        ? `Lapse shows ${formatDuration(seconds)} recorded ${today}: you need at least ${needed} minutes.`
         : `Hackatime shows ${formatDuration(seconds)} in those projects ${today}${overlapDays.length ? ` (not counting time already sent with day ${overlapDays.join(' and ')})` : ''}: you need at least ${needed} minutes.`,
     };
   }
