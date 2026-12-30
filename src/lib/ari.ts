@@ -166,9 +166,17 @@ export async function sendToAri(
       // description makes that entry, with no minutes: Ari adds a journal's
       // minutes to the Lapse time it measures ("Devlogs"), which would count
       // the same work twice. Software ships go to fraud review on their commits.
+      // A ship with nothing for Ari to measure time from (a time waiver with
+      // no Hackatime projects or timelapses picked) gets that entry too: Ari
+      // refuses a ship with no Hackatime project, journal or program time.
       ...(designOnly
         ? { journals: [{ at: s.submittedAt, minutes: 0, text: s.description }] }
-        : { evidence: ['commits'] as const }),
+        : {
+            evidence: ['commits'] as const,
+            ...(!s.hackatimeProjects.length && !s.lapseTimelapses.length
+              ? { journals: [{ at: s.submittedAt, minutes: 0, text: s.description }] }
+              : {}),
+          }),
       // Ari counts a ship with the same ship date as one it already has
       // ("duplicate") and keeps the old version, so an update an admin sends
       // (nothing resubmitted, so submittedAt hasn't moved) is dated now
