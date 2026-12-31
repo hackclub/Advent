@@ -1,0 +1,75 @@
+---
+// Who's banned from Advent. Admins ban people here by Slack ID or email (or
+// from one of their submissions), and can let them back in.
+import { desc, eq, isNotNull } from 'drizzle-orm';
+import Admin from '../../layouts/Admin.astro';
+import { db, users } from '../../db';
+import { formatEt } from '../../lib/adminData';
+import { findUser, setBanned } from '../../lib/bans';
+
+export const prerender = false;
+
+let notice: string | null = null;
+let error: string | null = null;
+let who = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const unban = String(form.get('unban') ?? '');
+  who = String(form.get('who') ?? '').trim().replace(/^@/, '');
+  const [person] = unban ? await db.select().from(users).where(eq(users.id, unban)).limit(1) : [who ? await findUser(who) : null];
+  if (person) {
+    const result = await setBanned(person, !unban);
+    if ('error' in result) error = result.error;
+    else [notice, who] = [result.notice, ''];
+  } else if (!unban) {
+    error = who ? `No one has signed in to Advent as ${who}.` : 'Give their Slack ID or email.';
+  }
+}
+
+const banned = await db.select().from(users).where(isNotNull(users.bannedAt)).orderBy(desc(users.bannedAt));
+---
+<Admin title="Bans" section="bans" subtitle="Banned people can't use any part of Advent">
+  {notice && <p class="notice" role="status">{notice}</p>}
+  {error && <p class="notice error" role="alert">{error}</p>}
+
+  <div class="rows">
+    <section class="card">
+      <h2>Ban someone</h2>
+      <form class="stack" method="post">
+        <label>Slack ID or email <span class="muted">(they need to have signed in to Advent)</span>
+          <input type="text" name="who" value={who} placeholder="U0123ABCDEF" required>
+        </label>
+        <button type="submit">Ban from Advent</button>
+      </form>
+    </section>
+
+    <section class="card flush">
+      <div class="card-head"><h2>Banned</h2><span class="muted">{banned.length}</span></div>
+      {banned.length ? (
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Who</th><th>Email</th><th>Banned</th><th></th></tr></thead>
+            <tbody>
+              {banned.map((u) => (
+                <tr>
+                  <td><div class="person">{u.name ?? '(no name)'}</div><span class="muted">{u.slackId}</span></td>
+                  <td>{u.email}</td>
+                  <td>{formatEt(u.bannedAt!)}</td>
+                  <td>
+                    <form method="post">
+                      <input type="hidden" name="unban" value={u.id}>
+                      <button type="submit" class="ghost">Unban</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p class="empty">Nobody is banned.</p>
+      )}
+    </section>
+  </div>
+</Admin>

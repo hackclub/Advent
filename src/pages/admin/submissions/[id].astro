@@ -11,6 +11,7 @@ import { formatDuration } from '../../../lib/hackatime';
 import { timelapseUrl } from '../../../lib/lapse';
 import { ariState, formatEt, handleAriAction, STATUS_LABEL } from '../../../lib/adminData';
 import { ariUrl } from '../../../lib/ari';
+import { setBanned } from '../../../lib/bans';
 
 export const prerender = false;
 
@@ -19,8 +20,9 @@ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
   return Astro.redirect('/admin/submissions/');
 }
 
-if (Astro.request.method === 'POST') {
-  await handleAriAction(await Astro.request.formData());
+const form = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+if (form && !form.has('ban')) {
+  await handleAriAction(form);
   return Astro.redirect(Astro.url.pathname, 303);
 }
 
@@ -33,6 +35,14 @@ const [row] = await db
   .limit(1);
 if (!row) return Astro.redirect('/admin/submissions/');
 const { s, u, m } = row;
+
+// ban whoever sent it, or let them back in
+let banError: string | null = null;
+if (form) {
+  const result = await setBanned(u, form.get('ban') === 'true');
+  if (!('error' in result)) return Astro.redirect(Astro.url.pathname, 303);
+  banError = result.error;
+}
 
 const [files, theirs] = await Promise.all([
   db.select().from(modelFiles).where(eq(modelFiles.submissionId, s.id)).orderBy(asc(modelFiles.name)),
@@ -180,6 +190,11 @@ const ariHref = s.ariId ? ariUrl(s.ariId) : null;
           <dt>Verified</dt><dd>{u.verificationStatus ?? '-'}{u.yswsEligible ? ' · YSWS eligible' : ''}</dd>
           {u.bannedAt && <Fragment><dt>Banned</dt><dd class="error">{formatEt(u.bannedAt)}</dd></Fragment>}
         </dl>
+        <form method="post" style="margin-top:16px" onsubmit={u.bannedAt ? undefined : "return confirm('Ban them from Advent? They won\\'t be able to use any of it.')"}>
+          <input type="hidden" name="ban" value={u.bannedAt ? 'false' : 'true'}>
+          {banError && <p class="error">{banError}</p>}
+          <button type="submit" class="ghost">{u.bannedAt ? 'Unban' : 'Ban from Advent'}</button>
+        </form>
         {theirs.length > 1 && (
           <Fragment>
             <h3 style="margin:16px 0 8px;font-size:17px">Their submissions</h3>

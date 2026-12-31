@@ -1,7 +1,7 @@
 // Runs before every server-rendered page and API route: works out who's
-// signed in, and keeps signed-out people out of the platform, everyone but
-// admins out of it before it opens, and non-admins out of /admin (the
-// Clubs Team may open /admin/clubs).
+// signed in, and keeps banned people out of everything, signed-out people
+// out of the platform, everyone but admins out of it before it opens, and
+// non-admins out of /admin (the Clubs Team may open /admin/clubs).
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { currentUser } from './lib/session';
@@ -57,6 +57,11 @@ async function guard(context: APIContext, next: MiddlewareNext): Promise<Respons
 
   const user = await currentUser(context.cookies);
   context.locals.user = user;
+  // banned: nothing but the page that says so, whatever they ask for
+  if (user?.bannedAt) {
+    if (context.url.pathname.startsWith('/api/')) return Response.json({ error: "You've been banned from Advent." }, { status: 403 });
+    return next('/banned');
+  }
   context.locals.isAdmin = await isAdmin(user);
   // Clubs Team members only get /admin/clubs. (They have no early access to
   // the platform: before it opens they can't sign in, like anyone else.)
@@ -91,7 +96,7 @@ async function guard(context: APIContext, next: MiddlewareNext): Promise<Respons
  *  it, signing in again with Hack Club Auth's address and birthdate scopes,
  *  before they can use the platform. */
 async function owesAddress(user: User): Promise<boolean> {
-  if (user.bannedAt || profileShared(user)) return false;
+  if (profileShared(user)) return false;
   const [sent] = await db
     .select({ id: submissions.id })
     .from(submissions)

@@ -48,5 +48,7 @@ which also applies new migrations as it starts), `pnpm db:migrate` (just the mig
   Ari reviews them through a git repo Advent serves at `/git/<submission id>.git`. Every upload
   is kept in Cloudflare R2 (the `S3_` settings). It needs `HACKATIME_MIN_MINUTES` (default 30) of
   Hackatime time inside the person's window.
+- **Bans**: admins ban people at `/admin/bans` or from one of their submissions. Whatever page they
+  open, they only see `src/pages/banned.astro` (`src/middleware.ts` checks every request).
 - **Review**: every submission is sent to Ari. Ari's webhook (`/api/webhooks/ari`) marks it approved,
   changes or rejected. "Days complete" counts approved days. After "changes", it can be sent again.

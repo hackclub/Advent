@@ -1,0 +1,13 @@
+---
+// What someone who's banned sees, whichever page they ask for: the
+// middleware shows this in its place. Admins ban people at /admin/bans.
+import Notice from '../layouts/Notice.astro';
+
+export const prerender = false;
+
+if (!Astro.locals.user?.bannedAt) return Astro.redirect('/');
+Astro.response.status = 403;
+---
+<Notice title="Banned" heading="You've been banned from Advent" button={{ href: 'https://fraud.hackclub.com/#banned', label: 'Learn more' }}>
+  You can't use Advent or submit missions any more.
+</Notice>
