@@ -1,0 +1,100 @@
+---
+// A whole page that's just one card with a message and a button: the 404
+// page, and the one banned people see.
+// style.css gives it the fonts and the striped blue of the landing page.
+import '../styles/style.css';
+
+interface Props {
+  /** the browser tab's title, after "Advent · " */
+  title: string;
+  heading: string;
+  /** big red text above the heading */
+  code?: string;
+  button: { href: string; label: string };
+}
+const { title, heading, code, button } = Astro.props;
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Advent · {title}</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+</head>
+<body class="notice-page">
+  <main class="nf-card">
+    <img class="nf-snowman" src="/assets/snowman-240.webp" alt="" width="240" height="240">
+    {code && <p class="nf-code">{code}</p>}
+    <h1>{heading}</h1>
+    <p><slot /></p>
+    <a class="nf-home" href={button.href}>{button.label}</a>
+  </main>
+</body>
+</html>
+
+<style>
+  .notice-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 40px 20px;
+    /* the stripes of the landing page's info section */
+    background: repeating-linear-gradient(90deg, #12306f 0 14px, #173573 14px 28px);
+  }
+
+  /* a lavender card, like the landing page's */
+  .nf-card {
+    position: relative;
+    width: min(100%, 520px);
+    padding: 70px 32px 32px;
+    background: #bfcbff;
+    color: #1c2c6e;
+    border-radius: 6px;
+    text-align: center;
+    font-size: clamp(16px, 2.4vw, 19px);
+    line-height: 1.45;
+  }
+
+  /* the snowman peeks over the top of the card */
+  .nf-snowman {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 120px;
+    height: auto;
+    transform: translate(-50%, -55%) rotate(-6deg);
+  }
+
+  .nf-code {
+    margin: 0;
+    font-family: 'Tropikal', 'Tarif', Georgia, serif;
+    font-size: 4.5em;
+    line-height: 1;
+    color: #b42d30;
+  }
+
+  h1 {
+    margin: 0.3em 0 0.5em;
+    font-size: 1.6em;
+    line-height: 1.15;
+  }
+
+  p { margin: 0 0 1.3em; }
+
+  .nf-home {
+    display: inline-block;
+    padding: 0.55em 1.3em;
+    background: #b42d30;
+    color: #fff;
+    border-radius: 999px;
+    font-weight: bold;
+    text-decoration: none;
+  }
+
+  .nf-home:hover,
+  .nf-home:focus-visible {
+    text-decoration: underline;
+  }
+</style>
