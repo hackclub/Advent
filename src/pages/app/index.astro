@@ -77,7 +77,7 @@ const countdown = current
       <p class="calendar-countdown" data-until={countdown.until} data-day={countdown.day} data-kind={countdown.kind}>{countdown.text} <span>--:--:--</span>!</p>
     )}
     <!-- after the bonus day: in the countdown's place -->
-    {!countdown && now >= bonus.end && <p class="calendar-countdown">Advent is now over!</p>}
+    {!countdown && now >= bonus.end && <p class="calendar-countdown">Thank you for participating in Advent!</p>}
   
     <!-- the window and the art inside it: on phones, the last step of the
          opening run zooms the art in on today's door (script below) -->
