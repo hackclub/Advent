@@ -1,0 +1,89 @@
+---
+// "Your ships": every day and how its project is going, on the same torn
+// paper as the sent-back pop-up. Opened by the "See your ships" button on
+// the days complete card (src/layouts/Platform.astro).
+// Styles: "Your ships" in platform.css.
+import { shipStatuses } from '../lib/submissions';
+
+interface Props {
+  userId: string;
+}
+
+const ships = await shipStatuses(Astro.props.userId);
+const approved = ships.filter((s) => s.status === 'approved').length;
+
+const LABELS = {
+  in_review: 'In review',
+  changes: 'Needs fixing',
+  approved: 'Approved',
+  rejected: 'Not approved',
+} as const;
+---
+<dialog class="ships-pop" aria-labelledby="ships-pop-title">
+  <div class="fix-pop-card" tabindex="-1" autofocus>
+    <div class="ships-head">
+      <h2 id="ships-pop-title">{approved}/{ships.length} approved</h2>
+      <button class="mission-button ships-refresh" type="button">Refresh</button>
+    </div>
+    <ul class="ships-list">
+      {ships.map(({ day, status }) => (
+        <li>
+          {status ? (
+            <a class="ships-row" href={`/app/mission/${day}/submit`} data-cover>
+              <span class="ships-day">Day {day}</span>
+              <span class={`ships-status ships-${status}`}>{LABELS[status]}</span>
+            </a>
+          ) : (
+            <div class="ships-row">
+              <span class="ships-day">Day {day}</span>
+              <span class="ships-status">Not shipped</span>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+    <p class="ships-error" role="status"></p>
+    <form method="dialog">
+      <button class="mission-button outline" type="submit">Close</button>
+    </form>
+  </div>
+</dialog>
+
+<script>
+  // Refresh: gets this page again and swaps in its count and list, so the
+  // card stays open and the music keeps playing
+  async function refresh(pop: HTMLElement, button: HTMLButtonElement) {
+    const error = pop.querySelector('.ships-error')!;
+    button.disabled = true;
+    button.textContent = 'Checking...';
+    error.textContent = '';
+    try {
+      const response = await fetch(location.href, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`Status ${response.status}`);
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const parts = ['.ships-head h2', '.ships-list'].map((part) => ({
+        old: pop.querySelector(part)!,
+        fresh: page.querySelector(`.ships-pop ${part}`),
+      }));
+      // (signed out since: it's some other page)
+      if (parts.some((p) => !p.fresh)) throw new Error('No ships on the page');
+      parts.forEach((p) => p.old.replaceWith(p.fresh!));
+    } catch {
+      error.textContent = "Couldn't refresh. Try again, or reload the page.";
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Refresh';
+    }
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target as Element;
+    const pop = document.querySelector<HTMLDialogElement>('.ships-pop');
+    if (!pop) return;
+    if (target.closest('.progress-ships')) return pop.showModal();
+    // a click on the dimmed page round it closes it
+    if (target === pop) return pop.close();
+    const button = target.closest<HTMLButtonElement>('.ships-refresh');
+    if (button) void refresh(pop, button);
+  });
+</script>

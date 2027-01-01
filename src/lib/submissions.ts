@@ -11,7 +11,7 @@ import { lapseApiEnabled, LapseError, timelapseOptions, type TimelapseOption } f
 import { parseRepo } from '../../checker/gitHosts.mjs';
 import { blocking, hardwareChecks, MAX_FEATURES, MIN_FEATURES, readmeProblem, slackBotChecks } from './shipChecks';
 import { isSourceName, isStepName, MAX_MODEL_FILES, pickedFiles } from './modelFiles';
-import { acceptingSubmissions, localMidnight, MISSION_TIME_ZONE, shipWindow, submitsUntil, TRACKING_START_DATE } from './schedule';
+import { acceptingSubmissions, localMidnight, MISSION_TIME_ZONE, shipWindow, submitsUntil, TOTAL_DAYS, TRACKING_START_DATE } from './schedule';
 import { isLive } from './missions';
 import { deleteObject, isOurAudio, isOurScreenshot } from './storage';
 import { comboKind, isComboKind } from './combo';
@@ -34,6 +34,17 @@ export async function daysComplete(userId: string): Promise<number> {
     .from(submissions)
     .where(and(eq(submissions.userId, userId), notInArray(submissions.status, ['rejected'])));
   return shipped?.n ?? 0;
+}
+
+/** Each of the 10 days and how its ship is going (null = nothing shipped):
+ *  the "Your ships" card. */
+export async function shipStatuses(userId: string): Promise<{ day: number; status: Submission['status'] | null }[]> {
+  const rows = await db
+    .select({ day: submissions.day, status: submissions.status })
+    .from(submissions)
+    .where(eq(submissions.userId, userId));
+  const byDay = new Map(rows.map((r) => [r.day, r.status]));
+  return Array.from({ length: TOTAL_DAYS }, (_, i) => ({ day: i + 1, status: byDay.get(i + 1) ?? null }));
 }
 
 /** Projects a reviewer sent back for changes, oldest day first: the

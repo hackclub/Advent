@@ -3152,7 +3152,8 @@ body.has-fix-banner { --banner-h: 56px; }
 
 /* the pop-up: a piece of the guide's torn paper, with the snowman from
    Days complete peeking over it */
-.fix-pop {
+.fix-pop,
+.ships-pop {
   width: min(600px, calc(100vw - 32px));
   max-width: none;
   max-height: none;
@@ -3161,7 +3162,8 @@ body.has-fix-banner { --banner-h: 56px; }
   background: none;
   overflow: visible;
 }
-.fix-pop::backdrop { background: rgba(10, 18, 6, 0.72); }
+.fix-pop::backdrop,
+.ships-pop::backdrop { background: rgba(10, 18, 6, 0.72); }
 .fix-pop-card {
   --tooth: 40px;
   position: relative;
@@ -3404,3 +3406,91 @@ body.has-fix-banner { --banner-h: 56px; }
   .fix-status-steps { grid-template-columns: minmax(0, 1fr); }
   .fix-status-head h2 { flex-basis: 100%; font-size: 24px; }   /* the tag goes under it */
 }
+
+/* =====================================================
+   "Your ships" (src/components/ShipsCard.astro): every day's status, on the
+   sent-back pop-up's torn paper, and the button that opens it
+   ===================================================== */
+.progress-ships {        /* under Days complete */
+  position: relative;
+  display: block;
+  margin: calc(8 * var(--u)) 0 0;
+  padding: calc(4 * var(--u)) calc(10 * var(--u));
+  background: #fbeedd;
+  border: 0;
+  border-radius: 4px;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  color: #a10d15;
+  cursor: pointer;
+}
+.progress-ships:hover { text-decoration: underline; }
+.progress-ships:focus-visible { outline: 3px solid #ffd25a; outline-offset: 2px; }
+@media (max-width: 900px), (max-height: 540px) {
+  body.platform:not(.platform-mission) .progress-card { flex-wrap: wrap; }
+  body.platform:not(.platform-mission) .progress-ships { flex: 1 0 100%; min-height: 44px; margin: 0; font-size: 18px; }
+}
+
+.ships-pop { width: min(460px, calc(100vw - 32px)); }
+.ships-pop .fix-pop-card { margin-top: calc(var(--tooth) / 2); padding: 14px 28px 12px; }   /* no snowman on this one */
+.ships-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.ships-head h2 {
+  margin: 0;
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: clamp(25px, 7vw, 32px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: #c83f34;
+}
+.ships-pop .mission-button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 20px;
+  cursor: pointer;
+}
+.ships-pop .mission-button:disabled { opacity: 0.6; cursor: progress; }
+.ships-list {
+  display: grid;
+  gap: 5px;
+  max-height: calc(100vh - 230px);   /* short screens: the days scroll, the buttons stay */
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ships-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  background: #fbeedd;
+  border-radius: 6px;
+  color: #4a2c2a;
+  text-decoration: none;
+}
+a.ships-row:hover { background: #f5dfc6; }
+a.ships-row:focus-visible { outline: 3px solid #c83f34; outline-offset: -3px; }
+.ships-day {
+  font-family: 'Tropikal', 'Tarif', Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+}
+.ships-status { font-size: 17px; font-weight: 700; color: #80604a; }   /* not shipped, and in review below */
+.ships-in_review { color: #1f4b8f; }
+.ships-approved  { color: #2f6f2b; }
+.ships-changes   { color: #8f4a00; }
+.ships-rejected  { color: #b3261e; }
+.ships-error { margin: 10px 0 0; font-size: 16px; color: #b3261e; }
+.ships-error:empty { display: none; }
+.ships-pop form { display: flex; justify-content: flex-end; margin-top: 12px; }

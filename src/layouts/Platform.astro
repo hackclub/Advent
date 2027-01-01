@@ -23,6 +23,7 @@ import { slackAvatar, slackUsername } from '../lib/cachet';
 import { ClientRouter } from 'astro:transitions';
 import Player from '../components/Player.astro';
 import PageCover from '../components/PageCover.astro';
+import ShipsCard from '../components/ShipsCard.astro';
 import ChristmasMessage from '../components/ChristmasMessage.astro';
 import { communityEvents, LUMA_URL } from '../lib/luma';
 import { syncClubs } from '../lib/clubs';
@@ -182,6 +183,8 @@ const settingsHref = here.startsWith('/app/settings')
         <p class="progress-count"><span>{daysDone}</span>/{totalDays}</p>
         <p class="progress-label">Days complete</p>
         {returned.length > 0 && <p class="progress-fix">{returned.length} need{returned.length === 1 ? 's' : ''} a fix!</p>}
+        <!-- opens the "Your ships" card (src/components/ShipsCard.astro) -->
+        <button class="progress-ships" type="button" aria-haspopup="dialog">See your ships</button>
       </div>
 
       <!-- music player (src/components/Player.astro) -->
@@ -293,6 +296,9 @@ const settingsHref = here.startsWith('/app/settings')
     </aside>
 
   </main>
+
+  <!-- "Your ships": every day's status, opened from the days complete card -->
+  {!mission && <ShipsCard userId={me.id} />}
 
   <!-- the pop-up about projects sent back: on the calendar-like pages (not
        mission pages), once per time a project comes back. The script below
